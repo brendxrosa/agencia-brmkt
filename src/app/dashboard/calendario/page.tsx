@@ -12,6 +12,21 @@ import { ptBR } from 'date-fns/locale'
 const STATUS_LISTA = ['copy', 'aguardando_cliente', 'design', 'captacao', 'edicao', 'aprovacao_arte', 'aprovado', 'agendado', 'publicado']
 const PRECISA_ARTE = ['aguardando_cliente', 'aprovacao_arte', 'aprovado', 'agendado', 'publicado']
 
+// cor da borda de cada status (a cor de dentro é sempre a do cliente)
+const STATUS_COR: Record<string, string> = {
+  copy: '#9CA3AF',
+  aguardando_cliente: '#F59E0B',
+  design: '#8B5CF6',
+  captacao: '#0EA5E9',
+  edicao: '#06B6D4',
+  aprovacao_arte: '#F97316',
+  aprovado: '#16A34A',
+  agendado: '#2563EB',
+  publicado: '#111827',
+}
+const COR_BRMKT = '#5A1A2B'
+const TIPO_LABEL: Record<string, string> = { reels: 'Vídeo', carrossel: 'Carrossel', feed: 'Feed', stories: 'Stories', tiktok: 'TikTok' }
+
 function Modal({ open, onClose, children, largo }: { open: boolean; onClose: () => void; children: React.ReactNode; largo?: boolean }) {
   if (!open) return null
   return (
@@ -22,10 +37,10 @@ function Modal({ open, onClose, children, largo }: { open: boolean; onClose: () 
   )
 }
 
-function IconeTipo({ tipo }: { tipo?: string }) {
-  if (tipo === 'reels') return <Video size={11} />
-  if (tipo === 'carrossel') return <Layout size={11} />
-  return <ImageIcon size={11} />
+function IconeTipo({ tipo, size = 14 }: { tipo?: string; size?: number }) {
+  if (tipo === 'reels') return <Video size={size} />
+  if (tipo === 'carrossel') return <Layout size={size} />
+  return <ImageIcon size={size} />
 }
 
 export default function CalendarioPage() {
@@ -60,14 +75,17 @@ export default function CalendarioPage() {
     const [{ data: p }, { data: e }, { data: c }] = await Promise.all([
       supabase.from('posts').select('*, clientes(nome, cor, instagram)').gte('data_publicacao', inicio).lte('data_publicacao', fim).order('data_publicacao'),
       supabase.from('eventos').select('*, clientes(nome, cor)').gte('data_inicio', inicio).lte('data_inicio', fim + 'T23:59:59').order('data_inicio'),
-      supabase.from('clientes').select('id, nome, cor, instagram').order('nome'),
+      supabase.from('clientes').select('id, nome, cor, instagram, status').order('nome'),
     ])
     setPosts(p || []); setEventos(e || []); setClientes(c || [])
   }
   useEffect(() => { carregar() }, [mes])
 
-  const pf = posts.filter(p => filtroCliente === 'todos' || p.cliente_id === filtroCliente)
-  const ef = eventos.filter(e => filtroCliente === 'todos' || e.cliente_id === filtroCliente)
+  const idsPausados = new Set(clientes.filter(c => c.status && c.status !== 'ativo').map(c => c.id))
+  const clientesAtivos = clientes.filter(c => !c.status || c.status === 'ativo')
+  const corDe = (p: any) => p.clientes?.cor || COR_BRMKT
+  const pf = posts.filter(p => !idsPausados.has(p.cliente_id) && (filtroCliente === 'todos' || p.cliente_id === filtroCliente))
+  const ef = eventos.filter(e => !idsPausados.has(e.cliente_id) && (filtroCliente === 'todos' || e.cliente_id === filtroCliente))
   const postsDo = (d: Date) => pf.filter(p => p.data_publicacao && isSameDay(parseISO(p.data_publicacao), d))
   const eventosDo = (d: Date) => ef.filter(e => isSameDay(parseISO(e.data_inicio), d))
   const semArte = (p: any) => PRECISA_ARTE.includes(p.status_interno) && !capaDoPost(p) && !p.link_externo && !(p.midias_urls || []).length
@@ -93,7 +111,7 @@ export default function CalendarioPage() {
   }
 
   async function abrirFeed(clienteId: string) {
-    const id = clienteId || clientes[0]?.id || ''
+    const id = clienteId || clientesAtivos[0]?.id || ''
     setFeedCliente(id); setFeedAberto(true)
     if (!id) return
     const { data } = await supabase.from('posts').select('*').eq('cliente_id', id).not('data_publicacao', 'is', null).order('data_publicacao', { ascending: false }).limit(60)
@@ -106,11 +124,12 @@ export default function CalendarioPage() {
 
   const Chip = ({ p }: { p: any }) => (
     <div onClick={ev => { ev.stopPropagation(); abrirPost(p) }}
-      className="hidden sm:flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] leading-tight cursor-pointer truncate hover:brightness-95"
-      style={{ backgroundColor: (p.clientes?.cor || '#C2185B') + '26', borderLeft: '3px solid ' + (p.clientes?.cor || '#C2185B') }}>
-      <IconeTipo tipo={p.tipo} />
-      <span className="truncate text-gray-800">{p.titulo}</span>
-      {semArte(p) && <ImageOff size={10} className="text-orange-500 flex-shrink-0" />}
+      title={p.titulo + ' · ' + (STATUS_POST_LABELS[p.status_interno] || p.status_interno)}
+      className="flex items-center justify-center sm:justify-start gap-1 rounded-md px-1 py-1 sm:px-1.5 sm:w-full text-[11px] sm:text-xs leading-tight cursor-pointer text-white hover:brightness-110"
+      style={{ backgroundColor: corDe(p), border: '2px solid ' + (STATUS_COR[p.status_interno] || '#9CA3AF') }}>
+      <span className="flex-shrink-0"><IconeTipo tipo={p.tipo} size={14} /></span>
+      <span className="hidden sm:block truncate font-medium">{TIPO_LABEL[p.tipo] || 'Post'} · {p.titulo}</span>
+      {semArte(p) && <ImageOff size={11} className="hidden sm:block text-white flex-shrink-0" />}
     </div>
   )
 
@@ -124,7 +143,7 @@ export default function CalendarioPage() {
         <div className="flex gap-2 flex-wrap items-center">
           <select className="input text-sm py-1.5 w-auto" value={filtroCliente} onChange={e => setFiltroCliente(e.target.value)}>
             <option value="todos">Todos os clientes</option>
-            {clientes.map(c => <option key={c.id} value={c.id}>{c.nome}</option>)}
+            {clientesAtivos.map(c => <option key={c.id} value={c.id}>{c.nome}</option>)}
           </select>
           <button onClick={() => abrirFeed(filtroCliente === 'todos' ? '' : filtroCliente)} className="btn-secondary text-sm flex items-center gap-2">
             <Instagram size={15} /> Prévia do feed
@@ -148,6 +167,30 @@ export default function CalendarioPage() {
           </div>
         </div>
 
+        <div className="mb-3 space-y-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-xs text-gray-500">Cor =</span>
+            <span className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium text-white" style={{ backgroundColor: COR_BRMKT }}>BR MKT</span>
+            {clientesAtivos.map(c => (
+              <span key={c.id} className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium text-white" style={{ backgroundColor: c.cor || '#C2185B' }}>{c.nome}</span>
+            ))}
+          </div>
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <span className="text-xs text-gray-500">Borda =</span>
+            {STATUS_LISTA.map(s => (
+              <span key={s} className="inline-flex items-center gap-1 text-[11px] text-gray-600">
+                <span className="w-3 h-3 rounded-[4px] bg-gray-200" style={{ border: '2px solid ' + STATUS_COR[s] }} />{STATUS_POST_LABELS[s]}
+              </span>
+            ))}
+          </div>
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-gray-600">
+            <span className="text-xs text-gray-500">Ícone =</span>
+            <span className="inline-flex items-center gap-1"><Video size={13} /> Vídeo</span>
+            <span className="inline-flex items-center gap-1"><Layout size={13} /> Carrossel</span>
+            <span className="inline-flex items-center gap-1"><ImageIcon size={13} /> Feed</span>
+          </div>
+        </div>
+
         {vista === 'mes' ? (
           <>
             <div className="grid grid-cols-7 mb-1">
@@ -158,14 +201,11 @@ export default function CalendarioPage() {
                 const ps = postsDo(d); const es = eventosDo(d)
                 return (
                   <div key={d.toISOString()} onClick={() => setDia(d)}
-                    className={cn('bg-white min-h-16 sm:min-h-28 p-1 cursor-pointer hover:bg-creme/40', !isSameMonth(d, mes) && 'bg-gray-50', isSameDay(d, dia) && 'ring-2 ring-inset ring-vinho/60')}>
+                    className={cn('bg-white min-h-20 sm:min-h-32 p-1 cursor-pointer hover:bg-creme/40', !isSameMonth(d, mes) && 'bg-gray-50', isSameDay(d, dia) && 'ring-2 ring-inset ring-vinho/60')}>
                     <div className={cn('text-xs w-6 h-6 flex items-center justify-center rounded-full mb-0.5', isToday(d) ? 'bg-vinho text-white' : isSameMonth(d, mes) ? 'text-gray-700' : 'text-gray-300')}>{format(d, 'd')}</div>
-                    <div className="space-y-0.5">
+                    <div className="flex flex-wrap sm:flex-col gap-0.5">
                       {ps.slice(0, 3).map(p => <Chip key={p.id} p={p} />)}
-                      {ps.length > 3 && <p className="hidden sm:block text-[11px] text-gray-400 px-1">+{ps.length - 3} mais</p>}
-                      <div className="flex sm:hidden gap-0.5 flex-wrap justify-center">
-                        {ps.slice(0, 4).map(p => <span key={p.id} className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: p.clientes?.cor || '#C2185B' }} />)}
-                      </div>
+                      {ps.length > 3 && <p className="text-[11px] text-gray-500 px-1 font-medium">+{ps.length - 3}</p>}
                       {es.slice(0, 1).map(e => <div key={e.id} className="hidden sm:block text-[11px] truncate rounded px-1 bg-vinho text-white">{e.titulo}</div>)}
                     </div>
                   </div>
@@ -181,10 +221,10 @@ export default function CalendarioPage() {
                 <p className="text-xs font-semibold text-gray-500 uppercase mb-1 capitalize">{format(parseISO(ds), "EEEE, dd 'de' MMMM", { locale: ptBR })}</p>
                 <div className="space-y-1">
                   {doMes.filter(p => String(p.data_publicacao).slice(0, 10) === ds).map(p => (
-                    <button key={p.id} onClick={() => abrirPost(p)} className="w-full flex items-center gap-3 p-2 rounded-xl hover:bg-creme/50 text-left border-l-4" style={{ borderLeftColor: p.clientes?.cor || '#C2185B' }}>
+                    <button key={p.id} onClick={() => abrirPost(p)} className="w-full flex items-center gap-3 p-2 rounded-xl hover:bg-creme/50 text-left border-l-4" style={{ borderLeftColor: corDe(p) }}>
                       <div className="flex-1 min-w-0">
                         <p className="text-sm font-medium text-gray-800 truncate">{p.titulo}</p>
-                        <p className="text-xs text-gray-400">{p.clientes?.nome} · {p.tipo}</p>
+                        <p className="text-xs text-gray-400">{p.clientes?.nome || 'BR MKT'} · {TIPO_LABEL[p.tipo] || p.tipo}</p>
                       </div>
                       {semArte(p) && <ImageOff size={14} className="text-orange-500" />}
                       <span className={cn('badge text-xs', STATUS_POST_CORES[p.status_interno])}>{STATUS_POST_LABELS[p.status_interno]}</span>
@@ -209,10 +249,10 @@ export default function CalendarioPage() {
               </button>
             ))}
             {postsDo(dia).map(p => (
-              <button key={p.id} onClick={() => abrirPost(p)} className="w-full flex items-center gap-3 p-2.5 rounded-xl border border-gray-100 hover:shadow-card text-left border-l-4" style={{ borderLeftColor: p.clientes?.cor || '#C2185B' }}>
+              <button key={p.id} onClick={() => abrirPost(p)} className="w-full flex items-center gap-3 p-2.5 rounded-xl border border-gray-100 hover:shadow-card text-left border-l-4" style={{ borderLeftColor: corDe(p) }}>
                 <div className="flex-1 min-w-0">
                   <p className="text-sm font-medium text-gray-800 truncate">{p.titulo}</p>
-                  <p className="text-xs text-gray-400">{p.clientes?.nome} · {p.tipo}</p>
+                  <p className="text-xs text-gray-400">{p.clientes?.nome || 'BR MKT'} · {TIPO_LABEL[p.tipo] || p.tipo}</p>
                 </div>
                 {semArte(p) && <ImageOff size={14} className="text-orange-500" />}
                 <span className={cn('badge text-xs', STATUS_POST_CORES[p.status_interno])}>{STATUS_POST_LABELS[p.status_interno]}</span>
@@ -226,7 +266,7 @@ export default function CalendarioPage() {
         {post && (
           <div className="p-6 space-y-4">
             <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2"><span className="w-3 h-3 rounded-full" style={{ backgroundColor: post.clientes?.cor }} /><span className="text-sm text-gray-500">{post.clientes?.nome}</span></div>
+              <div className="flex items-center gap-2"><span className="w-3 h-3 rounded-full" style={{ backgroundColor: corDe(post) }} /><span className="text-sm text-gray-500">{post.clientes?.nome || 'BR MKT'}</span></div>
               <button onClick={() => setPost(null)} className="btn-ghost p-2"><X size={18} /></button>
             </div>
             <div>
@@ -276,7 +316,7 @@ export default function CalendarioPage() {
           <div className="flex items-center justify-between gap-3">
             <h2 className="font-display text-xl font-semibold text-vinho">Prévia do feed</h2>
             <select className="input text-sm py-1.5 w-auto" value={feedCliente} onChange={e => abrirFeed(e.target.value)}>
-              {clientes.map(c => <option key={c.id} value={c.id}>{c.nome}</option>)}
+              {clientesAtivos.map(c => <option key={c.id} value={c.id}>{c.nome}</option>)}
             </select>
             <button onClick={() => setFeedAberto(false)} className="btn-ghost p-2"><X size={18} /></button>
           </div>
