@@ -62,6 +62,9 @@ export default function CalendarioPage() {
   const [feedPosts, setFeedPosts] = useState<any[]>([])
   const [userId, setUserId] = useState('')
   const [userName, setUserName] = useState('')
+  const [comentarios, setComentarios] = useState<any[]>([])
+  const [comentarioTexto, setComentarioTexto] = useState('')
+  const [enviando, setEnviando] = useState(false)
 
   async function carregar() {
     const { data: { user } } = await supabase.auth.getUser()
@@ -92,7 +95,22 @@ export default function CalendarioPage() {
 
   const dias = eachDayOfInterval({ start: startOfWeek(startOfMonth(mes)), end: endOfWeek(endOfMonth(mes)) })
 
-  function abrirPost(p: any) { setPost(p); setLinkArte(p.link_externo || '') }
+  async function carregarComentarios(id: string) {
+    const { data } = await supabase.from('aprovacao_comentarios').select('*').eq('doc_id', id).order('created_at')
+    setComentarios(data || [])
+  }
+
+  function abrirPost(p: any) { setPost(p); setLinkArte(p.link_externo || ''); setComentarios([]); setComentarioTexto(''); carregarComentarios(p.id) }
+
+  async function enviarComentario() {
+    const texto = comentarioTexto.trim()
+    if (!texto || !post) return
+    setEnviando(true)
+    await supabase.from('aprovacao_comentarios').insert({ doc_id: post.id, autor_id: userId, autor_nome: userName || 'Brenda', autor_role: 'admin', conteudo: texto })
+    setComentarioTexto('')
+    await carregarComentarios(post.id)
+    setEnviando(false)
+  }
 
   async function mudarStatus(id: string, status: string) {
     await supabase.from('posts').update({ status_interno: status }).eq('id', id)
@@ -289,7 +307,28 @@ export default function CalendarioPage() {
             </div>
 
             {post.tema && <div><p className="label">Tema</p><p className="text-sm text-gray-700">{post.tema}</p></div>}
-            {post.legenda && <div className="bg-creme rounded-xl p-3"><p className="label">Legenda</p><p className="text-sm text-gray-700 whitespace-pre-wrap">{post.legenda}</p></div>}
+            {post.abordagem && <div><p className="label">Abordagem</p><p className="text-sm text-gray-600">{post.abordagem}</p></div>}
+            <div className="bg-creme rounded-xl p-3"><p className="label mb-1">Copy / Roteiro</p>{post.copy ? <p className="text-sm text-gray-700 whitespace-pre-wrap leading-relaxed">{post.copy}</p> : <p className="text-xs text-gray-400">Ainda sem copy. Use Editar e conversa pra escrever.</p>}</div>
+            <div className="bg-creme rounded-xl p-3"><p className="label mb-1">Legenda</p>{post.legenda ? <p className="text-sm text-gray-700 whitespace-pre-wrap">{post.legenda}</p> : <p className="text-xs text-gray-400">Ainda sem legenda.</p>}</div>
+            {post.direcionamento && <div><p className="label">Direcionamento</p><p className="text-sm text-gray-500 italic">{post.direcionamento}</p></div>}
+
+            <div className="pt-2 border-t border-gray-100 space-y-2">
+              <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide">Comentários {comentarios.length > 0 ? '(' + comentarios.length + ')' : ''}</p>
+              {comentarios.length === 0 ? <p className="text-xs text-gray-400">Nenhum comentário ainda.</p> : (
+                <div className="space-y-2 max-h-48 overflow-y-auto pr-1">
+                  {comentarios.map(c => (
+                    <div key={c.id} className={cn('rounded-xl px-3 py-2 text-sm', c.autor_role === 'cliente' ? 'bg-vinho text-white' : 'bg-creme text-gray-800')}>
+                      <p>{c.conteudo}</p>
+                      <p className={cn('text-[11px] mt-0.5', c.autor_role === 'cliente' ? 'text-white/70' : 'text-gray-400')}>{c.autor_role === 'admin' ? 'Agência' : c.autor_nome} · {format(parseISO(c.created_at), "dd/MM 'às' HH:mm", { locale: ptBR })}</p>
+                    </div>
+                  ))}
+                </div>
+              )}
+              <div className="flex gap-2">
+                <input className="input flex-1 text-sm" value={comentarioTexto} onChange={e => setComentarioTexto(e.target.value)} onKeyDown={e => e.key === 'Enter' && enviarComentario()} placeholder="Comentar..." />
+                <button onClick={enviarComentario} disabled={enviando || !comentarioTexto.trim()} className="btn-primary text-sm">{enviando ? '...' : 'Enviar'}</button>
+              </div>
+            </div>
 
             <div className="flex gap-2 flex-wrap">
               <button onClick={() => { setPostCompleto(post); setPost(null) }} className="btn-secondary text-sm flex items-center gap-1.5"><Pencil size={14} /> Editar e conversa</button>
