@@ -142,7 +142,7 @@ export default function ImportarPlanejamento({ open, onClose, clientes, onConclu
     if (validos.length === 0) return setErro('Nenhum post marcado.')
     setSalvando(true); setErro('')
     const linhas = validos.map(x => ({
-      cliente_id: cliente, titulo: x.titulo, tipo: x.tipo, data_publicacao: x.data || null,
+      cliente_id: cliente, titulo: x.titulo, tipo: x.tipo, data_publicacao: x.data || null, hora_publicacao: /^\d{1,2}:\d{2}$/.test(x.hora || '') ? x.hora : null,
       tema: x.tema || null, abordagem: x.abordagem || null, copy: x.copy || null, legenda: x.legenda || null, direcionamento: x.direcionamento || null,
       link_externo: x.links[0] || null, midias_urls: x.links, link_midia: x.links[0] || null,
       status_interno: destino, status_cliente: 'pendente',

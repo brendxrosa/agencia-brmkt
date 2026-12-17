@@ -5,6 +5,7 @@ import { createClient } from '@/lib/supabase/client'
 import { cn, formatDate, STATUS_POST_LABELS, STATUS_POST_CORES, ETIQUETA_LABELS, ETIQUETA_CORES } from '@/lib/utils'
 import { X, Paperclip, Send, MessageCircle, Tag, AlertCircle, ExternalLink } from 'lucide-react'
 import { format, parseISO } from 'date-fns'
+import AnexosPost, { ehVideo } from '@/components/posts/AnexosPost'
 import { ptBR } from 'date-fns/locale'
 
 const ETIQUETAS_FEEDBACK = [
@@ -16,8 +17,8 @@ const ETIQUETAS_FEEDBACK = [
   { key: 'reprovado', label: '✗ Reprovar' },
 ]
 
-const isImage = (url: string) => /\.(png|jpg|jpeg|gif|webp)$/i.test(url)
-const isVideo = (url: string) => /\.(mp4|mov|webm)$/i.test(url)
+const isImage = (url: string) => /\.(png|jpg|jpeg|gif|webp)(\?|$)/i.test(url)
+const isVideo = (url: string) => /\.(mp4|mov|m4v|webm)(\?|$)/i.test(url)
 
 interface Props {
   post: any
@@ -47,7 +48,9 @@ export default function PostModal({ post, userId, userName, role = 'cliente', on
     legenda: post.legenda || '',
     direcionamento: post.direcionamento || '',
     data_publicacao: post.data_publicacao || '',
+    hora_publicacao: (post.hora_publicacao || '').slice(0, 5),
     tipo: post.tipo || 'feed',
+    midias_urls: (post.midias_urls || []) as string[],
   })
   const [salvandoEdit, setSalvandoEdit] = useState(false)
   const [userNameInterno, setUserNameInterno] = useState(userName)
@@ -73,7 +76,14 @@ export default function PostModal({ post, userId, userName, role = 'cliente', on
 
   async function salvarEdicao() {
     setSalvandoEdit(true)
-    await supabase.from('posts').update(formEdit).eq('id', post.id)
+    const m = formEdit.midias_urls
+    await supabase.from('posts').update({
+      ...formEdit,
+      data_publicacao: formEdit.data_publicacao || null,
+      hora_publicacao: formEdit.hora_publicacao || null,
+      link_midia: m[0] || post.link_midia || null,
+      tipo_midia: m[0] ? (ehVideo(m[0]) ? 'video' : 'imagem') : post.tipo_midia,
+    }).eq('id', post.id)
     setSalvandoEdit(false)
     setModoEditar(false)
     onAtualizado()
@@ -187,7 +197,7 @@ export default function PostModal({ post, userId, userName, role = 'cliente', on
                 {post.status_interno === 'aprovacao_arte' && (
                   <span className="badge bg-violet-50 text-violet-600 text-xs border border-violet-200">Etapa 2 de 2 · Arte</span>
                 )}
-                {post.data_publicacao && <span className="text-xs text-gray-400">📅 {formatDate(post.data_publicacao)}</span>}
+                {post.data_publicacao && <span className="text-xs text-gray-400">📅 {formatDate(post.data_publicacao)}{post.hora_publicacao ? ` · ${String(post.hora_publicacao).slice(0, 5)}` : ''}</span>}
                 {etiquetaSelecionada && ETIQUETA_LABELS[etiquetaSelecionada] && (
                   <span className={cn('badge text-xs flex items-center gap-1', ETIQUETA_CORES[etiquetaSelecionada])}>
                     <Tag size={9} /> {ETIQUETA_LABELS[etiquetaSelecionada]}
@@ -231,11 +241,18 @@ export default function PostModal({ post, userId, userName, role = 'cliente', on
                     <option value="tiktok">TikTok</option>
                   </select>
                 </div>
-                <div>
-                  <label className="label">Data</label>
-                  <input className="input" type="date" value={formEdit.data_publicacao} onChange={e => setFormEdit(f => ({...f, data_publicacao: e.target.value}))} />
+                <div className="grid grid-cols-[1fr_auto] gap-2">
+                  <div>
+                    <label className="label">Data</label>
+                    <input className="input" type="date" value={formEdit.data_publicacao} onChange={e => setFormEdit(f => ({...f, data_publicacao: e.target.value}))} />
+                  </div>
+                  <div>
+                    <label className="label">Horário</label>
+                    <input className="input w-[7.5rem]" type="time" value={formEdit.hora_publicacao} onChange={e => setFormEdit(f => ({...f, hora_publicacao: e.target.value}))} />
+                  </div>
                 </div>
               </div>
+              <AnexosPost urls={formEdit.midias_urls} tipo={formEdit.tipo} onChange={urls => setFormEdit(f => ({ ...f, midias_urls: urls }))} />
               <div>
                 <label className="label">Copy / Roteiro</label>
                 <textarea className="input resize-none" rows={4} value={formEdit.copy} onChange={e => setFormEdit(f => ({...f, copy: e.target.value}))} />
@@ -281,7 +298,7 @@ export default function PostModal({ post, userId, userName, role = 'cliente', on
           )}
 
           {/* Galeria de arquivos */}
-          {(post.midias_urls || []).length > 0 && (
+          {!modoEditar && (post.midias_urls || []).length > 0 && (
             <div>
               <p className="label mb-1.5">Arte / Arquivos</p>
               <div className={(post.midias_urls || []).length === 1 ? 'flex flex-col gap-2' : 'grid grid-cols-2 gap-2'}>

@@ -4,6 +4,7 @@ import { useEffect, useState, useRef } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import PostModal from '@/components/PostModal'
 import ImportarPlanejamento from '@/components/ImportarPlanejamento'
+import AnexosPost, { ehVideo } from '@/components/posts/AnexosPost'
 import { type Post } from '@/types'
 import { STATUS_POST_LABELS, STATUS_POST_CORES, ETIQUETA_LABELS, cn, formatDate } from '@/lib/utils'
 import { Plus, X, Calendar, Instagram, Video, Image, Layout, Paperclip, Edit2, Save, Upload, CheckCircle, AlertCircle, FileText } from 'lucide-react'
@@ -109,13 +110,13 @@ function Modal({ open, onClose, children }: { open: boolean; onClose: () => void
 
 type FormPost = {
   cliente_id: string; titulo: string; tipo: Post['tipo']
-  data_publicacao: string; tema: string; copy: string
+  data_publicacao: string; hora_publicacao: string; tema: string; copy: string
   legenda: string; direcionamento: string; link_midia: string; tipo_midia: string; link_externo: string; midias_urls: string[]
   status_interno: Post['status_interno']
 }
 
 const formVazio: FormPost = {
-  cliente_id: '', titulo: '', tipo: 'reels', data_publicacao: '',
+  cliente_id: '', titulo: '', tipo: 'reels', data_publicacao: '', hora_publicacao: '',
   tema: '', copy: '', legenda: '', direcionamento: '',
   link_midia: '', tipo_midia: 'link', link_externo: '', midias_urls: [], status_interno: 'copy'
 }
@@ -154,7 +155,7 @@ function CamposPost({ f, set, showStatus = false, clientes, STATUS_POST_LABELS, 
         <input className="input" value={f.titulo} onChange={e => set('titulo', e.target.value)} placeholder="Ex: Dicas de fisioterapia pós-lesão" />
       </div>
       <div className="grid grid-cols-2 gap-4">
-        <div>
+        <div className="col-span-2 sm:col-span-1">
           <label className="label">Tipo</label>
           <select className="input" value={f.tipo} onChange={e => set('tipo', e.target.value as FormPost['tipo'])}>
             <option value="reels">Reels</option>
@@ -164,9 +165,15 @@ function CamposPost({ f, set, showStatus = false, clientes, STATUS_POST_LABELS, 
             <option value="tiktok">TikTok</option>
           </select>
         </div>
-        <div>
-          <label className="label">Data de publicação</label>
-          <input className="input" type="date" value={f.data_publicacao} onChange={e => set('data_publicacao', e.target.value)} />
+        <div className="col-span-2 sm:col-span-1 grid grid-cols-[1fr_auto] gap-2">
+          <div>
+            <label className="label">Data</label>
+            <input className="input" type="date" value={f.data_publicacao} onChange={e => set('data_publicacao', e.target.value)} />
+          </div>
+          <div>
+            <label className="label">Horário</label>
+            <input className="input w-[7.5rem]" type="time" value={f.hora_publicacao} onChange={e => set('hora_publicacao', e.target.value)} />
+          </div>
         </div>
       </div>
       {showStatus && (
@@ -201,47 +208,8 @@ function CamposPost({ f, set, showStatus = false, clientes, STATUS_POST_LABELS, 
         <p className="text-xs text-gray-400 mt-1">Drive, YouTube, Canva, WeTransfer ou qualquer link</p>
       </div>
 
-      {/* Upload de arquivos — múltiplos */}
-      <div>
-        <label className="label flex items-center gap-1.5"><Upload size={13} /> Arquivos (imagens, vídeos, docs)</label>
-        {/* Galeria de uploads existentes */}
-        {((f as any).midias_urls || []).length > 0 && (
-          <div className="grid grid-cols-3 gap-2 mb-2">
-            {((f as any).midias_urls as string[]).map((url: string, i: number) => (
-              <div key={i} className="relative group aspect-square rounded-xl overflow-hidden border border-gray-100 bg-gray-50">
-                {/\.(mp4|mov|webm)$/i.test(url) ? (
-                  <video src={url} className="w-full h-full object-cover" />
-                ) : /\.(pdf|doc|docx)$/i.test(url) ? (
-                  <div className="w-full h-full flex items-center justify-center">
-                    <FileText size={24} className="text-gray-400" />
-                  </div>
-                ) : (
-                  <img src={url} alt={`Mídia ${i+1}`} className="w-full h-full object-cover" />
-                )}
-                <button
-                  onClick={() => set('midias_urls', ((f as any).midias_urls as string[]).filter((_: string, idx: number) => idx !== i))}
-                  className="absolute top-1 right-1 w-5 h-5 bg-red-500 text-white rounded-full text-xs opacity-0 group-hover:opacity-100 flex items-center justify-center transition-all">
-                  ×
-                </button>
-                <span className="absolute bottom-1 left-1 text-xs bg-black/50 text-white rounded px-1">{i+1}</span>
-              </div>
-            ))}
-          </div>
-        )}
-        {/* Botão de upload */}
-        {onUploadMidia && (
-          <label className="flex items-center gap-2 p-3 border-2 border-dashed border-gray-200 rounded-xl cursor-pointer hover:border-vinho/40 hover:bg-rosa-pale/10 transition-all">
-            {uploadandoForm
-              ? <div className="w-4 h-4 border-2 border-vinho/30 border-t-vinho rounded-full animate-spin" />
-              : <Upload size={16} className="text-gray-400" />}
-            <span className="text-sm text-gray-400">
-              {uploadandoForm ? 'Enviando...' : `Adicionar arquivo${((f as any).midias_urls || []).length > 0 ? ' (pode adicionar mais)' : ''}`}
-            </span>
-            <input type="file" accept="image/*,video/*,.pdf,.doc,.docx" className="hidden"
-              onChange={e => { const fi = e.target.files?.[0]; if (fi) onUploadMidia(fi, set, (f as any).midias_urls || []) }} />
-          </label>
-        )}
-      </div>
+      {/* Arte do post: foto, carrossel ou vídeo */}
+      <AnexosPost urls={f.midias_urls || []} tipo={f.tipo} onChange={urls => set('midias_urls', urls)} />
     </div>
   )
 }
@@ -307,6 +275,7 @@ export default function KanbanPage() {
       titulo: post.titulo || '',
       tipo: post.tipo || 'reels',
       data_publicacao: post.data_publicacao || '',
+      hora_publicacao: (post.hora_publicacao || '').slice(0, 5),
       tema: post.tema || '',
       copy: post.copy || '',
       legenda: post.legenda || '',
@@ -320,9 +289,23 @@ export default function KanbanPage() {
     setModoEditar(false)
   }
 
+  // Ajusta os campos antigos (link_midia/tipo_midia) a partir da lista de artes
+  function paraSalvar(f: FormPost) {
+    const midias = f.midias_urls || []
+    return {
+      ...f,
+      midias_urls: midias,
+      hora_publicacao: f.hora_publicacao || null,
+      data_publicacao: f.data_publicacao || null,
+      link_externo: f.link_externo || null,
+      link_midia: midias[0] || null,
+      tipo_midia: midias[0] ? (ehVideo(midias[0]) ? 'video' : 'imagem') : (f.tipo_midia || 'link'),
+    }
+  }
+
   async function criarPost() {
     if (!form.cliente_id || !form.titulo) return alert('Cliente e título são obrigatórios!')
-    await supabase.from('posts').insert({ ...form, status_cliente: 'pendente' })
+    await supabase.from('posts').insert({ ...paraSalvar(form), status_cliente: 'pendente' })
     setModalNovo(false)
     setForm(formVazio)
     carregar()
@@ -331,7 +314,7 @@ export default function KanbanPage() {
   async function salvarEdicao() {
     if (!postDetalhes?.id) return
     setSalvando(true)
-    await supabase.from('posts').update({ ...formEditar, midias_urls: formEditar.midias_urls || [], link_externo: formEditar.link_externo || null }).eq('id', postDetalhes.id)
+    await supabase.from('posts').update(paraSalvar(formEditar)).eq('id', postDetalhes.id)
     setSalvando(false)
     setModoEditar(false)
     const atualizado = { ...postDetalhes, ...formEditar, clientes: postDetalhes.clientes }
@@ -494,6 +477,7 @@ export default function KanbanPage() {
       titulo: p.titulo,
       tipo: p.tipo,
       data_publicacao: p.data_publicacao || null,
+      hora_publicacao: /^\d{1,2}:\d{2}$/.test(p.hora.trim()) ? p.hora.trim() : null,
       tema: p.tema,
       abordagem: p.abordagem || null,
       copy: p.copy,
