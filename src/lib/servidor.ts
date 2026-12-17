@@ -1,6 +1,7 @@
 // Utilidades só do servidor (rotas de API). Nunca importar em componente 'use client'.
 import { createClient as createAdminClient } from '@supabase/supabase-js'
-import { createClient as createSessionClient } from '@/lib/supabase/server'
+import { createServerClient } from '@supabase/ssr'
+import { cookies } from 'next/headers'
 
 export function supabaseAdmin() {
   return createAdminClient(
@@ -12,7 +13,13 @@ export function supabaseAdmin() {
 
 // Garante que quem chamou é da agência (admin ou equipe). Devolve o id ou null.
 export async function usuarioDaEquipe(): Promise<string | null> {
-  const supabase = createSessionClient()
+  // @supabase/ssr 0.1 lê o login pelos cookies com get(nome), um por um
+  const cookieStore = cookies()
+  const supabase = createServerClient(
+    process.env.NEXT_PUBLIC_SUPABASE_URL!,
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+    { cookies: { get: (nome: string) => cookieStore.get(nome)?.value, set() {}, remove() {} } }
+  )
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return null
   const { data } = await supabaseAdmin().from('profiles').select('role').eq('id', user.id).single()
