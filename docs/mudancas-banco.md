@@ -7,3 +7,33 @@ Não há migração versionada no repositório. Toda mudança de esquema fica re
 alter table public.posts add column if not exists hora_publicacao time;
 ```
 Horário de publicação (fuso de Salvador, America/Bahia). Junto com `data_publicacao`, define quando o post é programado. Coluna nova e opcional: não afeta a produção.
+
+## 2026-12-17 · Programação de posts
+```sql
+alter table public.posts
+  add column if not exists agendado_para timestamptz,
+  add column if not exists publicar_em text[] default array['instagram'],
+  add column if not exists publicacao_status text check (publicacao_status in ('agendado','publicando','publicado','falhou','cancelado')),
+  add column if not exists publicacao_erro text,
+  add column if not exists publicacao_tentativas int not null default 0,
+  add column if not exists publicacao_meta jsonb,
+  add column if not exists publicado_em timestamptz,
+  add column if not exists publicado_link text;
+create index if not exists posts_fila_publicacao_idx on public.posts (agendado_para)
+  where publicacao_status in ('agendado','publicando');
+
+create table if not exists public.contas_sociais (
+  id uuid primary key default gen_random_uuid(),
+  cliente_id uuid references public.clientes(id) on delete set null,
+  fb_page_id text not null unique, fb_page_nome text,
+  ig_user_id text, ig_username text,
+  page_access_token text,
+  conectado_em timestamptz not null default now(),
+  atualizado_em timestamptz not null default now()
+);
+alter table public.contas_sociais enable row level security;  -- sem política: só o servidor acessa
+revoke all on public.contas_sociais from anon, authenticated;
+```
+- `agendado_para`: data e hora exatas da publicação (calculadas de `data_publicacao` + `hora_publicacao`, fuso de Salvador).
+- `publicacao_status`: andamento da publicação automática. `publicacao_meta` guarda os ids de trabalho da Meta.
+- `contas_sociais`: guarda o token da Meta de cada página/Instagram. Nunca exposta ao navegador.

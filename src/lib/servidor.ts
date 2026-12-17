@@ -1,0 +1,25 @@
+// Utilidades só do servidor (rotas de API). Nunca importar em componente 'use client'.
+import { createClient as createAdminClient } from '@supabase/supabase-js'
+import { createClient as createSessionClient } from '@/lib/supabase/server'
+
+export function supabaseAdmin() {
+  return createAdminClient(
+    process.env.NEXT_PUBLIC_SUPABASE_URL!,
+    process.env.SUPABASE_SERVICE_ROLE_KEY!,
+    { auth: { autoRefreshToken: false, persistSession: false } }
+  )
+}
+
+// Garante que quem chamou é da agência (admin ou equipe). Devolve o id ou null.
+export async function usuarioDaEquipe(): Promise<string | null> {
+  const supabase = createSessionClient()
+  const { data: { user } } = await supabase.auth.getUser()
+  if (!user) return null
+  const { data } = await supabaseAdmin().from('profiles').select('role').eq('id', user.id).single()
+  return data && ['admin', 'equipe'].includes(data.role) ? user.id : null
+}
+
+// Data (AAAA-MM-DD) + hora (HH:MM) no horário de Salvador (sem horário de verão, UTC-3)
+export function momentoSalvador(data: string, hora: string): Date {
+  return new Date(`${data}T${hora.slice(0, 5)}:00-03:00`)
+}

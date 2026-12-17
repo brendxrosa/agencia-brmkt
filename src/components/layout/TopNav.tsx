@@ -17,6 +17,7 @@ const MAIS = [
   { href: '/dashboard/briefings', label: 'Briefings' },
   { href: '/dashboard/relatorios', label: 'Relatórios' },
   { href: '/dashboard/equipe', label: 'Equipe' },
+  { href: '/dashboard/conexoes', label: 'Conexões (Instagram)' },
 ]
 
 const ATALHOS = [

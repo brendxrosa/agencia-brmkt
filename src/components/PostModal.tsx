@@ -6,6 +6,7 @@ import { cn, formatDate, STATUS_POST_LABELS, STATUS_POST_CORES, ETIQUETA_LABELS,
 import { X, Paperclip, Send, MessageCircle, Tag, AlertCircle, ExternalLink } from 'lucide-react'
 import { format, parseISO } from 'date-fns'
 import AnexosPost, { ehVideo } from '@/components/posts/AnexosPost'
+import ProgramarPost from '@/components/posts/ProgramarPost'
 import { ptBR } from 'date-fns/locale'
 
 const ETIQUETAS_FEEDBACK = [
@@ -296,6 +297,8 @@ export default function PostModal({ post, userId, userName, role = 'cliente', on
               </a>
             </div>
           )}
+
+          {role === 'admin' && !modoEditar && <ProgramarPost key={post.id} post={post} onAtualizado={onAtualizado} />}
 
           {/* Galeria de arquivos */}
           {!modoEditar && (post.midias_urls || []).length > 0 && (
