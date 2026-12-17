@@ -3,6 +3,7 @@
 // Caixinha de programação do post (só para a agência): programar, cancelar, publicar agora e ver o resultado.
 import { useState } from 'react'
 import { createClient } from '@/lib/supabase/client'
+import { apiFetch } from '@/lib/api'
 import { CalendarClock, CheckCircle2, AlertCircle, Loader2, ExternalLink, Send } from 'lucide-react'
 
 function quandoFmt(iso: string) {
@@ -23,7 +24,7 @@ export default function ProgramarPost({ post: postInicial, onAtualizado }: { pos
 
   async function chamar(acao: 'programar' | 'cancelar') {
     setCarregando(acao); setProblemas([])
-    const r = await fetch('/api/publicar/programar', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ post_id: post.id, acao }) })
+    const r = await apiFetch('/api/publicar/programar', { method: 'POST', body: JSON.stringify({ post_id: post.id, acao }) })
     const j = await r.json().catch(() => ({}))
     setCarregando(null)
     if (!r.ok) return setProblemas(j.problemas || [j.error || 'Não deu certo, tente de novo.'])
@@ -34,10 +35,10 @@ export default function ProgramarPost({ post: postInicial, onAtualizado }: { pos
     if (!confirm('Publicar esse post agora no Instagram?')) return
     setCarregando('agora'); setProblemas([])
     // Programa pra já e chama o robô só pra este post
-    const r = await fetch('/api/publicar/programar', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ post_id: post.id, acao: 'agora' }) })
+    const r = await apiFetch('/api/publicar/programar', { method: 'POST', body: JSON.stringify({ post_id: post.id, acao: 'agora' }) })
     const j = await r.json().catch(() => ({}))
     if (!r.ok) { setCarregando(null); return setProblemas(j.problemas || [j.error || 'Não deu certo.']) }
-    await fetch(`/api/publicar/rodar?post_id=${post.id}`)
+    await apiFetch(`/api/publicar/rodar?post_id=${post.id}`)
     setCarregando(null)
     recarregar()
   }

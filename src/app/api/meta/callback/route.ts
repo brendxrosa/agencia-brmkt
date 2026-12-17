@@ -1,13 +1,13 @@
 // Volta do login do Facebook: troca o código por tokens e salva as páginas/Instagrams.
 import { NextResponse } from 'next/server'
 import { cookies } from 'next/headers'
-import { supabaseAdmin, usuarioDaEquipe } from '@/lib/servidor'
+import { supabaseAdmin } from '@/lib/servidor'
 import { GRAPH } from '@/lib/meta'
 
 export async function GET(request: Request) {
   const url = new URL(request.url)
   const voltar = (msg: string) => NextResponse.redirect(new URL(`/dashboard/conexoes?msg=${encodeURIComponent(msg)}`, request.url))
-  if (!await usuarioDaEquipe()) return NextResponse.redirect(new URL('/auth/login', request.url))
+  // Quem chega aqui passou pelo POST /api/meta/conectar (só equipe), que gravou o cookie 'meta_state'
   if (url.searchParams.get('error')) return voltar('Conexão cancelada.')
   if (!url.searchParams.get('state') || url.searchParams.get('state') !== cookies().get('meta_state')?.value) return voltar('Sessão expirada, tente de novo.')
 

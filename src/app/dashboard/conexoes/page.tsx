@@ -4,6 +4,7 @@
 import { Suspense, useEffect, useState } from 'react'
 import { useSearchParams } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
+import { apiFetch } from '@/lib/api'
 import { Instagram, Link2, CheckCircle2, AlertCircle } from 'lucide-react'
 
 type Conta = { id: string; cliente_id: string | null; fb_page_nome: string; ig_username: string | null; ig_user_id: string | null; atualizado_em: string }
@@ -22,7 +23,7 @@ function Conexoes() {
 
   async function carregar() {
     const [r, { data: c }] = await Promise.all([
-      fetch('/api/meta/contas').then(r => r.json()),
+      apiFetch('/api/meta/contas').then(r => r.json()),
       supabase.from('clientes').select('id, nome').eq('status', 'ativo').order('nome'),
     ])
     setContas(r.contas || []); setConfigurado(!!r.configurado); setClientes(c || []); setCarregando(false)
@@ -30,7 +31,7 @@ function Conexoes() {
   useEffect(() => { carregar() }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   async function ligar(id: string, cliente_id: string) {
-    await fetch('/api/meta/contas', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, cliente_id }) })
+    await apiFetch('/api/meta/contas', { method: 'POST', body: JSON.stringify({ id, cliente_id }) })
     carregar()
   }
 
@@ -49,7 +50,7 @@ function Conexoes() {
       <div className="rounded-2xl bg-white border border-gray-100 p-5 space-y-3">
         <p className="text-sm text-gray-700">Você entra com o seu Facebook (o mesmo do Business Suite) e escolhe as páginas das clientes. A plataforma só ganha permissão de <strong>publicar</strong>, nada mais.</p>
         {configurado ? (
-          <a href="/api/meta/conectar" className="inline-flex items-center gap-2 bg-vinho text-white text-sm font-medium px-4 py-2.5 rounded-xl hover:bg-vinho/90">
+          <a href="#" onClick={async e => { e.preventDefault(); const r = await apiFetch('/api/meta/conectar', { method: 'POST' }); const j = await r.json(); if (j.url) window.location.href = j.url; else alert(j.error || 'Não deu certo') }} className="inline-flex items-center gap-2 bg-vinho text-white text-sm font-medium px-4 py-2.5 rounded-xl hover:bg-vinho/90">
             <Link2 size={16} /> {contas.length ? 'Atualizar conexão com a Meta' : 'Conectar com a Meta'}
           </a>
         ) : (

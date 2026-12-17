@@ -12,15 +12,22 @@ export function supabaseAdmin() {
 }
 
 // Garante que quem chamou é da agência (admin ou equipe). Devolve o id ou null.
-export async function usuarioDaEquipe(): Promise<string | null> {
-  // @supabase/ssr 0.1 lê o login pelos cookies com get(nome), um por um
-  const cookieStore = cookies()
-  const supabase = createServerClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
-    { cookies: { get: (nome: string) => cookieStore.get(nome)?.value, set() {}, remove() {} } }
-  )
-  const { data: { user } } = await supabase.auth.getUser()
+// O navegador manda o token do login no cabeçalho Authorization (ver lib/api.ts).
+export async function usuarioDaEquipe(request?: Request): Promise<string | null> {
+  let user: { id: string } | null = null
+  const bearer = request?.headers.get('authorization')?.replace(/^Bearer\s+/i, '')
+  if (bearer && bearer !== process.env.CRON_SECRET) {
+    user = (await supabaseAdmin().auth.getUser(bearer)).data.user
+  } else {
+    // Plano B: cookies (@supabase/ssr 0.1 lê com get(nome))
+    const cookieStore = cookies()
+    const supabase = createServerClient(
+      process.env.NEXT_PUBLIC_SUPABASE_URL!,
+      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+      { cookies: { get: (nome: string) => cookieStore.get(nome)?.value, set() {}, remove() {} } }
+    )
+    user = (await supabase.auth.getUser()).data.user
+  }
   if (!user) return null
   const { data } = await supabaseAdmin().from('profiles').select('role').eq('id', user.id).single()
   return data && ['admin', 'equipe'].includes(data.role) ? user.id : null

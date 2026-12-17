@@ -10,7 +10,7 @@ export async function GET(request: Request) {
   const segredo = process.env.CRON_SECRET
   const doAgendador = !!segredo && request.headers.get('authorization') === `Bearer ${segredo}`
   const postId = new URL(request.url).searchParams.get('post_id')
-  if (!doAgendador && !(postId && await usuarioDaEquipe())) {
+  if (!doAgendador && !(postId && await usuarioDaEquipe(request))) {
     return NextResponse.json({ error: 'Não autorizado' }, { status: 401 })
   }
 
