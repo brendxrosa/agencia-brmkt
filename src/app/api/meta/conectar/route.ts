@@ -1,12 +1,12 @@
 // Abre o login do Facebook pra Brenda autorizar a plataforma a publicar nas páginas/Instagrams que ela gerencia.
 import { NextResponse } from 'next/server'
 import { cookies } from 'next/headers'
-import { usuarioDaEquipe } from '@/lib/servidor'
+import { motivoNegado, usuarioDaEquipe } from '@/lib/servidor'
 import { ESCOPOS_META } from '@/lib/meta'
 
 // POST (com login no cabeçalho) devolve o endereço do Facebook; a página então vai pra lá.
 export async function POST(request: Request) {
-  if (!await usuarioDaEquipe(request)) return NextResponse.json({ error: 'Não autorizado' }, { status: 401 })
+  if (!await usuarioDaEquipe(request)) return NextResponse.json({ error: 'Não autorizado', motivo: motivoNegado }, { status: 401 })
   if (!process.env.META_APP_ID) return NextResponse.json({ error: 'App da Meta ainda não configurado (META_APP_ID).' }, { status: 500 })
   const state = crypto.randomUUID()
   cookies().set('meta_state', state, { httpOnly: true, secure: true, sameSite: 'lax', maxAge: 600, path: '/' })

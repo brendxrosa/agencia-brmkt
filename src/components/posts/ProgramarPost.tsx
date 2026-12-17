@@ -27,7 +27,7 @@ export default function ProgramarPost({ post: postInicial, onAtualizado }: { pos
     const r = await apiFetch('/api/publicar/programar', { method: 'POST', body: JSON.stringify({ post_id: post.id, acao }) })
     const j = await r.json().catch(() => ({}))
     setCarregando(null)
-    if (!r.ok) return setProblemas(j.problemas || [j.error || 'Não deu certo, tente de novo.'])
+    if (!r.ok) return setProblemas(j.problemas || [(j.error || 'Não deu certo, tente de novo.') + (j.motivo ? ` (${j.motivo})` : '')])
     recarregar()
   }
 

@@ -1,10 +1,10 @@
 // Programar, cancelar ou reprogramar a publicação de um post.
 import { NextResponse } from 'next/server'
-import { supabaseAdmin, usuarioDaEquipe, momentoSalvador } from '@/lib/servidor'
+import { motivoNegado, supabaseAdmin, usuarioDaEquipe, momentoSalvador } from '@/lib/servidor'
 import { problemasDoPost } from '@/lib/meta'
 
 export async function POST(request: Request) {
-  if (!await usuarioDaEquipe(request)) return NextResponse.json({ error: 'Não autorizado' }, { status: 401 })
+  if (!await usuarioDaEquipe(request)) return NextResponse.json({ error: 'Não autorizado', motivo: motivoNegado }, { status: 401 })
   const { post_id, acao } = await request.json()
   const db = supabaseAdmin()
   const { data: post } = await db.from('posts').select('*').eq('id', post_id).single()

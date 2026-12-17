@@ -13,7 +13,9 @@ export function supabaseAdmin() {
 
 // Garante que quem chamou é da agência (admin ou equipe). Devolve o id ou null.
 // O navegador manda o token do login no cabeçalho Authorization (ver lib/api.ts).
+export let motivoNegado = ''
 export async function usuarioDaEquipe(request?: Request): Promise<string | null> {
+  motivoNegado = !process.env.SUPABASE_SERVICE_ROLE_KEY ? 'servidor-sem-chave' : ''
   let user: { id: string } | null = null
   const bearer = request?.headers.get('authorization')?.replace(/^Bearer\s+/i, '')
   if (bearer && bearer !== process.env.CRON_SECRET) {
@@ -28,9 +30,10 @@ export async function usuarioDaEquipe(request?: Request): Promise<string | null>
     )
     user = (await supabase.auth.getUser()).data.user
   }
-  if (!user) return null
+  if (!user) { motivoNegado ||= bearer ? 'token-recusado' : 'sem-token'; return null }
   const { data } = await supabaseAdmin().from('profiles').select('role').eq('id', user.id).single()
-  return data && ['admin', 'equipe'].includes(data.role) ? user.id : null
+  if (!(data && ['admin', 'equipe'].includes(data.role))) { motivoNegado ||= 'perfil-sem-acesso'; return null }
+  return user.id
 }
 
 // Data (AAAA-MM-DD) + hora (HH:MM) no horário de Salvador (sem horário de verão, UTC-3)

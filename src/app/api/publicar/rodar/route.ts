@@ -1,6 +1,6 @@
 // Robô de publicação: chamado a cada 5 minutos (agendador da Supabase) ou pelo botão "Publicar agora".
 import { NextResponse } from 'next/server'
-import { supabaseAdmin, usuarioDaEquipe } from '@/lib/servidor'
+import { motivoNegado, supabaseAdmin, usuarioDaEquipe } from '@/lib/servidor'
 import { processarPost } from '@/lib/meta'
 
 export const dynamic = 'force-dynamic'
@@ -11,7 +11,7 @@ export async function GET(request: Request) {
   const doAgendador = !!segredo && request.headers.get('authorization') === `Bearer ${segredo}`
   const postId = new URL(request.url).searchParams.get('post_id')
   if (!doAgendador && !(postId && await usuarioDaEquipe(request))) {
-    return NextResponse.json({ error: 'Não autorizado' }, { status: 401 })
+    return NextResponse.json({ error: 'Não autorizado', motivo: motivoNegado }, { status: 401 })
   }
 
   const db = supabaseAdmin()
