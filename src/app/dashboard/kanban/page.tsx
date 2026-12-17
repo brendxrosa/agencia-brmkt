@@ -5,6 +5,7 @@ import { createClient } from '@/lib/supabase/client'
 import PostModal from '@/components/PostModal'
 import ImportarPlanejamento from '@/components/ImportarPlanejamento'
 import AnexosPost, { ehVideo } from '@/components/posts/AnexosPost'
+import ProgramarPost from '@/components/posts/ProgramarPost'
 import { type Post } from '@/types'
 import { STATUS_POST_LABELS, STATUS_POST_CORES, ETIQUETA_LABELS, cn, formatDate } from '@/lib/utils'
 import { Plus, X, Calendar, Instagram, Video, Image, Layout, Paperclip, Edit2, Save, Upload, CheckCircle, AlertCircle, FileText } from 'lucide-react'
@@ -977,6 +978,8 @@ export default function KanbanPage() {
                     <p className="text-sm text-orange-700">{postDetalhes.feedback_cliente}</p>
                   </div>
                 )}
+
+                <ProgramarPost key={postDetalhes.id} post={postDetalhes} onAtualizado={carregar} />
 
                 <button onClick={() => { const p = postDetalhes; setPostDetalhes(null); setPostModalKanban(p) }}
                   className="btn-secondary w-full justify-center text-sm">Conversa e aprovação do cliente</button>
