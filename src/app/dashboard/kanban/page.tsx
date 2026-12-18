@@ -325,18 +325,21 @@ export default function KanbanPage() {
 
   async function moverPost(postId: string, novoStatus: string) {
     const update: any = { status_interno: novoStatus }
-    // Ao reenviar pro cliente: reseta status_cliente pra não duplicar no histórico
-    if (novoStatus === 'aguardando_cliente') {
+    // Ao reenviar pra cliente (copy ou arte): tira a etiqueta antiga e volta pra pendente.
+    // O banco também faz isso sozinho (gatilho posts_reenvio_limpa_etiqueta), aqui é pra tela já mostrar certo.
+    const anterior = posts.find(p => p.id === postId)
+    if (['aguardando_cliente', 'aprovacao_arte'].includes(novoStatus) && anterior?.status_interno !== novoStatus) {
       update.status_cliente = 'pendente'
       update.etiqueta_cliente = null
       update.data_aprovacao = null
-      // Registra na linha do tempo de comentários
-      await supabase.from('aprovacao_comentarios').insert({
-        doc_id: postId,
-        autor_nome: 'Agência BR MKT',
-        autor_role: 'admin',
-        conteudo: '🔄 Conteúdo revisado e reenviado para aprovação.',
-      })
+      if (anterior?.etiqueta_cliente && anterior.etiqueta_cliente !== 'aprovado') {
+        await supabase.from('aprovacao_comentarios').insert({
+          doc_id: postId,
+          autor_nome: 'Agência BR MKT',
+          autor_role: 'admin',
+          conteudo: novoStatus === 'aprovacao_arte' ? '🔄 Arte ajustada e reenviada para aprovação.' : '🔄 Conteúdo revisado e reenviado para aprovação.',
+        })
+      }
     }
     await supabase.from('posts').update(update).eq('id', postId)
     setPosts(prev => prev.map(p => p.id === postId ? { ...p, ...update } : p))

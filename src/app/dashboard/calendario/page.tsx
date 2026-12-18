@@ -113,9 +113,12 @@ export default function CalendarioPage() {
   }
 
   async function mudarStatus(id: string, status: string) {
-    await supabase.from('posts').update({ status_interno: status }).eq('id', id)
-    setPosts(prev => prev.map(p => p.id === id ? { ...p, status_interno: status } : p))
-    setPost((p: any) => p && p.id === id ? { ...p, status_interno: status } : p)
+    // Lê de volta: ao reenviar pra aprovação o banco limpa a etiqueta antiga sozinho
+    const { data } = await supabase.from('posts').update({ status_interno: status }).eq('id', id)
+      .select('status_interno, status_cliente, etiqueta_cliente, data_aprovacao').single()
+    const mudou = data || { status_interno: status }
+    setPosts(prev => prev.map(p => p.id === id ? { ...p, ...mudou } : p))
+    setPost((p: any) => p && p.id === id ? { ...p, ...mudou } : p)
   }
 
   async function salvarLink() {

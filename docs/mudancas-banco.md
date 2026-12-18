@@ -47,3 +47,10 @@ alter table public.clientes
 - `tipo = 'terceirizado'`: trabalho feito via outra agência (ex.: Shopping Barra pela Nibs). Entra na lista do dia, sem portal nem aprovação.
 - `publica_sem_aprovacao`: a cliente deu autonomia (ex.: Colibri). Os posts dela não aparecem como "esperando a cliente" na home.
 Colunas novas com valor padrão: não afetam a produção.
+
+## 2026-12-18 · Reenvio pra aprovação limpa a etiqueta
+Gatilho `posts_reenvio_limpa_etiqueta` (BEFORE UPDATE OF status_interno ON posts): quando o post entra em
+`aguardando_cliente` ou `aprovacao_arte` vindo de outra coluna, e a atualização não está mudando a etiqueta
+(ou seja, não é a cliente aprovando/reprovando), zera `etiqueta_cliente`, volta `status_cliente` pra `pendente`
+e limpa `data_aprovacao`. Corrige o post que ficava "reprovado" pra sempre mesmo depois de ajustado.
+Dado corrigido na hora: post "Institucional de Natal: Boas Festas" (Ana Paula) voltou pra pendente.
