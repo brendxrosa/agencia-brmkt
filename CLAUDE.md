@@ -44,7 +44,7 @@ Antes de mexer em esquema, inspecione as tabelas. Não tem migração versionada
      `Cliente / Design / 2026 / Dezembro / 14-12 /` (páginas do carrossel dentro).
      `Cliente / Audiovisual / 2026 / Dezembro /` com pastas `Brutos` e `Fotos`; vídeo editado solto, nomeado `Data - Assunto do vídeo`.
    - Vídeo > 50 MB (limite da Supabase grátis): fica só no Drive e a plataforma busca de lá na hora de publicar.
-1. **Ícone e instalar no celular** (em andamento).
+1. **Ícone e instalar no celular**: feito. Em 18/12/2026 a Brenda pediu pra levar tudo da `novo-layout` pra `main` (versão oficial), e foi levado.
 2. **Correção do Kanban (bug):** quando a cliente reprova/pede ajuste e a agência ajusta e manda de novo pra aprovação, tem que limpar a etiqueta (ajuste/reprovado) e voltar `status_cliente` pra pendente. Hoje fica "reprovado" pra sempre.
 3. **Menu de cima:** tirar "Tarefas e agenda" e "Estratégia · Dinheiro · Prompts" do menu principal (continuam no fim da home). Pôr Kanban e Conexões no menu principal. "Conteúdo geral" abre direto o calendário de conteúdo; "Caixa de entrada" abre página própria. Renomear "Calendário" para "Calendário de conteúdo" e a agenda para "Google Agenda". Botão "Ver portal da Ana" vira "Ver portal da cliente" com escolha da cliente.
 4. **Portal da cliente** (`src/app/cliente/*`, ainda é o antigo) com a identidade nova, seguindo `Cliente.dc.html`: home por cliente com identidade própria, "O que precisa de você", próximos eventos, calendário de conteúdo (mensal/semanal/lista), aprovações, tarefas, status do plano e pagamento, prévia do feed. Formulário "Agendar reunião ou captação" cria `eventos` pendente, avisa a Brenda e fica sob aprovação dela.
