@@ -4,8 +4,8 @@ self.addEventListener('push', function(event) {
   const data = event.data.json()
   const options = {
     body: data.body || '',
-    icon: '/icon-192.png',
-    badge: '/icon-72.png',
+    icon: '/icons/icon-192x192.png',
+    badge: '/icons/icon-48x48.png',
     vibrate: [100, 50, 100],
     data: {
       url: data.url || '/',

@@ -36,22 +36,30 @@ Layout novo fiel ao protótipo do Claude Design (arquivos `Main`, `Cliente`, `Es
 Tabelas principais: `profiles`, `clientes` (nome, cor, status, data_fim_contrato), `posts` (status_interno, status_cliente, tipo, data_publicacao, copy, legenda, link_externo, midias_urls), `tarefas`, `eventos` (status 'pendente' = pedido da cliente), `pagamentos`, `docs`, `duvidas_clientes`, `rotinas_mensais`, `aprovacao_comentarios` (doc_id = id do post).
 Antes de mexer em esquema, inspecione as tabelas. Não tem migração versionada no repositório: documente cada mudança.
 
-## Fila do que falta (em ordem)
-0. **PRIORIDADE (pedido de 17/12/2026): programar posts pela plataforma.** Ela manda o post pronto; a plataforma publica no Instagram/Facebook na data e hora.
-   - Feito: espaço de anexar arte (`components/posts/AnexosPost.tsx`, carrossel com ordem, foto vira JPEG) e `posts.hora_publicacao`.
-   - Falta: app na Meta (Brenda cria, Claude guia; ela autoriza), botão "Programar" após aprovação, publicador automático na hora marcada, status de publicado/falhou.
-   - Antes de apagar o arquivo da nossa base, ele precisa ir pro Drive da cliente:
+## Fila do que falta (em ordem; atualizada em 17/12/2026)
+0. **Programar posts pela plataforma (prioridade).** Feito na `novo-layout`: anexos (`components/posts/AnexosPost.tsx`), `hora_publicacao`, caixa "Publicação no Instagram" (`components/posts/ProgramarPost.tsx`), robô `/api/publicar/rodar`, `/dashboard/conexoes` e `/api/meta/*` (`lib/meta.ts`).
+   - **Travado do lado dela:** criar o app na Meta. A conta de desenvolvedor pede verificar celular e o SMS não chega (números "não confirmados" na Central de Contas; um dá "erro temporário", outro "use outro número"). Alternativa: verificar com cartão (ela digita).
+   - Depois do app: `META_APP_ID`, `META_APP_SECRET`, `CRON_SECRET` na Vercel (Production e Preview); agendador a cada 5 min (pg_cron + pg_net chamando `/api/publicar/rodar` com `Authorization: Bearer CRON_SECRET`).
+   - Antes de apagar o arquivo da nossa base, copiar pro Drive da cliente:
      `Cliente / Design / 2026 / Dezembro / 14-12 /` (páginas do carrossel dentro).
-     `Cliente / Audiovisual / 2026 / Dezembro /` com pastas `Brutos` e `Fotos`; o vídeo editado fica solto, nomeado `Data - Assunto do vídeo`.
-   - Vídeo acima de 50 MB (limite do plano gratuito da Supabase): fica só no Drive e a plataforma busca de lá na hora de publicar.
-1. **Portal da cliente** (`src/app/cliente/*`, ainda é o antigo). Refazer seguindo `Cliente.dc.html`:
-   home por cliente com identidade própria, "O que precisa de você", próximos eventos, calendário de conteúdo (mensal/semanal/lista), aprovações, tarefas, status do plano e pagamento (em dia ou não), prévia do feed.
-   Formulário "Agendar reunião ou captação": cria `eventos` com status `pendente`, avisa a Brenda e fica sob aprovação dela.
-   O botão "Ver portal da Ana" deve abrir o portal da cliente certa, não sempre o da Ana.
-2. **Anexos de foto e vídeo por preview do Drive** (iframe `https://drive.google.com/file/d/<ID>/preview`; o arquivo fica no Drive, o link precisa estar "qualquer pessoa com o link"). Galeria com várias fotos por post. Ela não pode pagar armazenamento. Notion foi descartado (links de arquivo expiram).
-3. **Agenda**: o que aparece na home (reuniões, posts, tarefas) deve bater com a página `minha-agenda`, que hoje só mostra eventos.
-4. **Integrações**: Google Calendar, Google Drive, avisos (e-mail via Resend, WhatsApp). Pendência do lado dela: usuários de teste no Google Cloud (erro 403 no OAuth) e crédito da API da Anthropic.
-5. **Segurança do banco (fazer separado e com cuidado)**: 19 tabelas estão sem RLS. É crítico, mas ligar RLS sem política quebra a plataforma. Mapear quem acessa o quê (admin, cliente) e escrever política por tabela, testando antes. Não aplicar em lote às cegas.
+     `Cliente / Audiovisual / 2026 / Dezembro /` com pastas `Brutos` e `Fotos`; vídeo editado solto, nomeado `Data - Assunto do vídeo`.
+   - Vídeo > 50 MB (limite da Supabase grátis): fica só no Drive e a plataforma busca de lá na hora de publicar.
+1. **Ícone e instalar no celular** (em andamento).
+2. **Correção do Kanban (bug):** quando a cliente reprova/pede ajuste e a agência ajusta e manda de novo pra aprovação, tem que limpar a etiqueta (ajuste/reprovado) e voltar `status_cliente` pra pendente. Hoje fica "reprovado" pra sempre.
+3. **Menu de cima:** tirar "Tarefas e agenda" e "Estratégia · Dinheiro · Prompts" do menu principal (continuam no fim da home). Pôr Kanban e Conexões no menu principal. "Conteúdo geral" abre direto o calendário de conteúdo; "Caixa de entrada" abre página própria. Renomear "Calendário" para "Calendário de conteúdo" e a agenda para "Google Agenda". Botão "Ver portal da Ana" vira "Ver portal da cliente" com escolha da cliente.
+4. **Portal da cliente** (`src/app/cliente/*`, ainda é o antigo) com a identidade nova, seguindo `Cliente.dc.html`: home por cliente com identidade própria, "O que precisa de você", próximos eventos, calendário de conteúdo (mensal/semanal/lista), aprovações, tarefas, status do plano e pagamento, prévia do feed. Formulário "Agendar reunião ou captação" cria `eventos` pendente, avisa a Brenda e fica sob aprovação dela.
+5. **Página de cada cliente** (ao clicar em Ana Paula, Colibri no menu Clientes): resumo do portal dela com tudo reunido numa aba só.
+6. **Perfil da própria agência (BR MKT)** tratado como cliente: calendário, posts e programação no Instagram da agência.
+7. **Kanban repaginado:** a disposição atual parece bagunçada; testar outra. Aba "Arquivados" pra tirar os publicados antigos da lista gigante.
+8. **Home:** em "Meu conteúdo / Conteúdo geral", ver por cliente o que já foi publicado, o que falta e o que está atrasado. Agenda da semana ligada ao Google Agenda.
+9. **Documentos com modelos editáveis:** fatura, recibo etc. abrem no modelo, preenche ali e envia por e-mail e pro portal da cliente. Hoje "Prompts e modelos" abre Documentos sem modelo editável.
+10. **Financeiro e Estratégia:** hoje estão básicos (não dá pra movimentar nada). Repensar o financeiro (ex.: o que fazer quando acabar o NIBS) e dar mais conteúdo à estratégia.
+11. **Briefings e relatórios:** Briefings = biblioteca de modelos (sem nome de cliente) + briefings enviados/respondidos, separados. Relatórios de verdade: anexar prints/dados do Meta Business Suite e gerar a leitura.
+12. **Tarefas:** página feia e pouco útil; integrar com as tarefas da home.
+13. **Equipe:** repaginar, está desorganizada.
+14. **Agenda**: home (reuniões, posts, tarefas) bater com `minha-agenda`. **Integrações**: Google Calendar, Google Drive, avisos (Resend, WhatsApp). Pendência dela: usuários de teste no Google Cloud (erro 403 no OAuth).
+15. **Segurança (importante, fazer separado e com cuidado):** 19 tabelas sem RLS e nenhuma página exige login (o `middleware.ts` deixa tudo passar); dá pra ver dados sem entrar. `/api/criar-usuario` não confere quem chama. Ligar RLS sem política quebra a plataforma: mapear quem acessa o quê e testar por tabela.
+   - Atenção técnica: `@supabase/ssr` é 0.1.0 e `lib/supabase/server.ts` usa `getAll/setAll` (API nova), então o servidor não lê o login pelo cookie. Rotas novas usam `apiFetch` (`lib/api.ts`) mandando o token no cabeçalho.
 
 ## Cuidados
 - Notion: linhas "Exemplo ·" só podem ser apagadas com um sim explícito da Brenda.
