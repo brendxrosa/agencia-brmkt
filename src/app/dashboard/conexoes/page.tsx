@@ -20,13 +20,14 @@ function Conexoes() {
   const [clientes, setClientes] = useState<{ id: string; nome: string }[]>([])
   const [configurado, setConfigurado] = useState(true)
   const [carregando, setCarregando] = useState(true)
+  const [erro, setErro] = useState('')
 
   async function carregar() {
     const [r, { data: c }] = await Promise.all([
       apiFetch('/api/meta/contas').then(r => r.json()),
       supabase.from('clientes').select('id, nome').eq('status', 'ativo').order('nome'),
     ])
-    setContas(r.contas || []); setConfigurado(!!r.configurado); setClientes(c || []); setCarregando(false)
+    setContas(r.contas || []); setConfigurado(!!r.configurado); setErro(r.error ? `${r.error}${r.motivo ? ` (${r.motivo})` : ''}` : ''); setClientes(c || []); setCarregando(false)
   }
   useEffect(() => { carregar() }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -45,6 +46,7 @@ function Conexoes() {
         <p className="text-sm text-gray-500 mt-1">Liga a plataforma ao Instagram das clientes, pra programar os posts daqui.</p>
       </div>
 
+      {erro && <div className="rounded-xl bg-red-50 text-red-700 text-sm px-4 py-3">{erro}</div>}
       {msg && <div className="rounded-xl bg-lima/30 text-musgo text-sm px-4 py-3">{msg}</div>}
 
       <div className="rounded-2xl bg-white border border-gray-100 p-5 space-y-3">
