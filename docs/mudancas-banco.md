@@ -37,3 +37,13 @@ revoke all on public.contas_sociais from anon, authenticated;
 - `agendado_para`: data e hora exatas da publicação (calculadas de `data_publicacao` + `hora_publicacao`, fuso de Salvador).
 - `publicacao_status`: andamento da publicação automática. `publicacao_meta` guarda os ids de trabalho da Meta.
 - `contas_sociais`: guarda o token da Meta de cada página/Instagram. Nunca exposta ao navegador.
+
+## 2026-12-17 · Tipo de cliente e "publica sem aprovação"
+```sql
+alter table public.clientes
+  add column if not exists tipo text not null default 'direto' check (tipo in ('direto','terceirizado')),
+  add column if not exists publica_sem_aprovacao boolean not null default false;
+```
+- `tipo = 'terceirizado'`: trabalho feito via outra agência (ex.: Shopping Barra pela Nibs). Entra na lista do dia, sem portal nem aprovação.
+- `publica_sem_aprovacao`: a cliente deu autonomia (ex.: Colibri). Os posts dela não aparecem como "esperando a cliente" na home.
+Colunas novas com valor padrão: não afetam a produção.

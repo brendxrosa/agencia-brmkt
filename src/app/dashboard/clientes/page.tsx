@@ -79,6 +79,8 @@ async function salvar(f: any) {
     forma_pagamento: (f as any).forma_pagamento || null,
     servicos_contratados: (f as any).servicos_contratados || null,
     drive_url: f.drive_url || null,
+    tipo: (f as any).tipo || 'direto',
+    publica_sem_aprovacao: !!(f as any).publica_sem_aprovacao,
     ...(f.briefing_url ? { briefing_url: f.briefing_url } : {}),
   }
 
@@ -468,6 +470,26 @@ async function salvar(f: any) {
 
             <div><label className="label">Link do briefing</label>
               <input className="input" value={(form as any).briefing_url || ''} onChange={e => setForm(f => ({ ...f, briefing_url: e.target.value }))} placeholder="Link do Google Docs / Forms do briefing" /></div>
+
+            <div>
+              <label className="label">Tipo de cliente</label>
+              <div className="flex gap-2 flex-wrap">
+                {([['direto', 'Cliente direto'], ['terceirizado', 'Terceirizado (ex.: via Nibs)']] as const).map(([v, t]) => (
+                  <button key={v} type="button" onClick={() => setForm(f => ({ ...f, tipo: v } as any))}
+                    className={cn('px-4 py-2 rounded-xl text-sm font-medium transition-all',
+                      ((form as any).tipo || 'direto') === v ? 'bg-vinho text-white' : 'bg-creme text-gray-600 hover:bg-rosa-pale')}>
+                    {t}
+                  </button>
+                ))}
+              </div>
+              <p className="text-xs text-gray-500 mt-1">Terceirizado entra na sua lista do dia, mas não tem portal nem aprovação.</p>
+            </div>
+
+            <label className="flex items-start gap-3 text-sm cursor-pointer">
+              <input type="checkbox" className="mt-1" checked={!!(form as any).publica_sem_aprovacao}
+                onChange={e => setForm(f => ({ ...f, publica_sem_aprovacao: e.target.checked } as any))} />
+              <span><b>Publica sem aprovação</b><br /><span className="text-gray-500">A cliente deu autonomia: os posts dela não aparecem como "esperando a cliente".</span></span>
+            </label>
 
             <div>
               <label className="label">Status</label>

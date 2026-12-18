@@ -35,6 +35,8 @@ export interface Cliente {
   contrato_url?: string
   contrato_nome?: string
   contrato_extraido_em?: string
+  tipo?: 'direto' | 'terceirizado'
+  publica_sem_aprovacao?: boolean
   created_at: string
 }
 

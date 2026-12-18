@@ -10,10 +10,8 @@ const MAIS = [
   { href: '/dashboard/kanban', label: 'Kanban de conteúdo' },
   { href: '/dashboard/calendario', label: 'Calendário' },
   { href: '/dashboard/minha-agenda', label: 'Agenda' },
-  { href: '/dashboard/tarefas', label: 'Tarefas' },
   { href: '/dashboard/docs', label: 'Documentos' },
   { href: '/dashboard/financeiro', label: 'Financeiro' },
-  { href: '/dashboard/duvidas', label: 'Dúvidas' },
   { href: '/dashboard/briefings', label: 'Briefings' },
   { href: '/dashboard/relatorios', label: 'Relatórios' },
   { href: '/dashboard/equipe', label: 'Equipe' },
@@ -87,6 +85,9 @@ export default function TopNav() {
 
         <div className="flex items-center gap-2 lg:gap-3">
           <NotificacoesSino />
+          <Link href="/dashboard/anotar" aria-label="Anotar tarefa" className="bg-[#F5CFC8] text-[#5A1A2B] no-underline font-bold text-[12px] lg:text-sm px-3 lg:px-5 py-1.5 lg:py-3 rounded-full hover:text-[#5A1A2B] whitespace-nowrap">
+            + Anotar
+          </Link>
           <Link href="/cliente" className="bg-[#D4F25A] text-[#2B3A00] no-underline font-bold text-[12px] lg:text-sm px-3 lg:px-5 py-1.5 lg:py-3 rounded-full hover:text-[#2B3A00] whitespace-nowrap">
             <span className="lg:hidden">Portal</span><span className="hidden lg:inline">Ver portal da Ana</span>
           </Link>

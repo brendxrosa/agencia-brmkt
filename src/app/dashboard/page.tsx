@@ -7,6 +7,7 @@ import {
 } from 'date-fns'
 import ListaTarefas, { type ItemLista } from '@/components/home/ListaTarefas'
 import AbasHome, { type LinhaDinheiro } from '@/components/home/AbasHome'
+import CapturaRapida from '@/components/home/CapturaRapida'
 
 export const dynamic = 'force-dynamic'
 
@@ -54,9 +55,9 @@ export default async function DashboardPage() {
     { data: duvidas },
     { data: pedidos },
   ] = await Promise.all([
-    supabase.from('posts').select('id, titulo, tipo, data_publicacao, status_interno, status_cliente, clientes(nome, cor)')
+    supabase.from('posts').select('id, titulo, tipo, data_publicacao, status_interno, status_cliente, clientes(nome, cor, publica_sem_aprovacao)')
       .not('data_publicacao', 'is', null).lte('data_publicacao', daqui7),
-    supabase.from('clientes').select('id, nome, cor, data_fim_contrato').eq('status', 'ativo'),
+    supabase.from('clientes').select('id, nome, cor, data_fim_contrato').eq('status', 'ativo').order('nome'),
     supabase.from('pagamentos').select('id, valor, vencimento, status, clientes(nome, cor)')
       .in('status', ['pendente', 'atrasado']).order('vencimento'),
     supabase.from('eventos').select('id, titulo, data_inicio, dia_todo, tipo, status')
@@ -96,7 +97,8 @@ export default async function DashboardPage() {
     add({ key: 'a' + p.id, href: '/dashboard/kanban', cor: p.clientes?.cor, titulo: nome(p) + ' · ' + p.titulo, quando: 'Cliente pediu ajuste', area: 'Conteúdo', grupo: 'today' }))
   ;so(posts).filter((p: any) => p.status_interno === 'aprovado' && dia(p) <= daqui7).forEach((p: any) =>
     add({ key: 'ap' + p.id, href: '/dashboard/kanban', cor: p.clientes?.cor, titulo: nome(p) + ' · ' + p.titulo, quando: 'Aprovado, pode agendar', area: 'Conteúdo', grupo: 'week' }))
-  ;so(posts).filter((p: any) => ['aguardando_cliente', 'aprovacao_arte'].includes(p.status_interno)).forEach((p: any) =>
+  // Cliente que publica sem aprovação (ex.: Colibri) não fica "esperando a cliente".
+  ;so(posts).filter((p: any) => ['aguardando_cliente', 'aprovacao_arte'].includes(p.status_interno) && !p.clientes?.publica_sem_aprovacao).forEach((p: any) =>
     add({ key: 'w' + p.id, href: '/dashboard/kanban', cor: p.clientes?.cor, titulo: nome(p) + ' · ' + p.titulo, quando: 'Esperando a cliente', area: 'Aprovação', grupo: 'wait' }))
   ;so(docs).forEach((d: any) => {
     const t = (d.clientes?.nome ? d.clientes.nome + ' · ' : '') + d.titulo
@@ -233,6 +235,9 @@ export default async function DashboardPage() {
           <div className="hm-card" style={{ flex: '1 1 480px', minWidth: 0 }}>
             <h2 className="hm-h2 font-display">O que tem que fazer</h2>
             <p className="hm-sub">Tarefas, posts, prazos e o que falta produzir, numa lista só. Clique no quadradinho pra marcar como feito.</p>
+            <div style={{ marginBottom: 14 }}>
+              <CapturaRapida clientes={(clientes || []).map((c: any) => ({ id: c.id, nome: c.nome, cor: c.cor }))} />
+            </div>
             <ListaTarefas itens={itens} concluidas={concluidas} />
           </div>
 
