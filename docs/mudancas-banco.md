@@ -54,3 +54,35 @@ Gatilho `posts_reenvio_limpa_etiqueta` (BEFORE UPDATE OF status_interno ON posts
 (ou seja, não é a cliente aprovando/reprovando), zera `etiqueta_cliente`, volta `status_cliente` pra `pendente`
 e limpa `data_aprovacao`. Corrige o post que ficava "reprovado" pra sempre mesmo depois de ajustado.
 Dado corrigido na hora: post "Institucional de Natal: Boas Festas" (Ana Paula) voltou pra pendente.
+
+## Agendamentos do portfólio de modelo (/brenda-rosa) · aplicado em 22/12/2026
+```sql
+create table public.agendamentos (
+  id uuid primary key default gen_random_uuid(),
+  codigo uuid not null unique default gen_random_uuid(),
+  nome text not null,
+  telefone text not null,
+  local text not null,
+  observacoes text,
+  servico text not null,
+  servico_nome text not null,
+  horas int not null check (horas between 1 and 12),
+  inicio timestamptz not null,
+  fim timestamptz not null,
+  valor_total numeric(10,2) not null,
+  valor_sinal numeric(10,2) not null,
+  forma_pagamento text not null default 'sinal' check (forma_pagamento in ('sinal','integral')),
+  pagamento_status text not null default 'aguardando' check (pagamento_status in ('aguardando','sinal','integral')),
+  status text not null default 'pendente' check (status in ('pendente','aprovado','recusado')),
+  agenda_conferida boolean not null default false,
+  google_event_id text,
+  respondido_em timestamptz,
+  created_at timestamptz not null default now(),
+  check (fim > inicio)
+);
+create index agendamentos_periodo on public.agendamentos (inicio, fim);
+alter table public.agendamentos enable row level security;
+revoke all on public.agendamentos from anon, authenticated;
+```
+- Tem nome, telefone e endereço de quem agenda: nunca exposta ao navegador, só pelas rotas `/api/agendamentos/*`.
+- `codigo`: vai no link de acompanhamento da pessoa. `agenda_conferida`: false quando o Google estava desconectado na hora do pedido.

@@ -10,6 +10,7 @@ const MAIS = [
   { href: '/dashboard/kanban', label: 'Kanban de conteúdo' },
   { href: '/dashboard/calendario', label: 'Calendário' },
   { href: '/dashboard/minha-agenda', label: 'Agenda' },
+  { href: '/dashboard/agendamentos', label: 'Agendamentos (modelo)' },
   { href: '/dashboard/docs', label: 'Documentos' },
   { href: '/dashboard/financeiro', label: 'Financeiro' },
   { href: '/dashboard/briefings', label: 'Briefings' },
