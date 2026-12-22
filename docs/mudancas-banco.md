@@ -86,3 +86,5 @@ revoke all on public.agendamentos from anon, authenticated;
 ```
 - Tem nome, telefone e endereço de quem agenda: nunca exposta ao navegador, só pelas rotas `/api/agendamentos/*`.
 - `codigo`: vai no link de acompanhamento da pessoa. `agenda_conferida`: false quando o Google estava desconectado na hora do pedido.
+
+Em 22/12/2026 o portfólio de modelo saiu da plataforma. A tabela `agendamentos` ficou sem uso, guardada até a Brenda decidir se apaga.
