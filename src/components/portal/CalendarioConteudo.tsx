@@ -28,7 +28,12 @@ export function statusPraCliente(p: any): { texto: string; classe: string } {
 const iso = (d: Date) => format(d, 'yyyy-MM-dd')
 const diaDe = (p: any) => String(p.data_publicacao || '').slice(0, 10)
 
-export default function CalendarioConteudo({ posts, onSelect }: { posts: any[]; onSelect: (p: any) => void }) {
+export default function CalendarioConteudo({ posts, onSelect, visao = 'cliente' }: { posts: any[]; onSelect: (p: any) => void; visao?: 'cliente' | 'agencia' }) {
+  // Mesmas cores pros dois lados; só muda de quem é a vez
+  const status = (p: any) => {
+    const st = statusPraCliente(p)
+    return visao === 'agencia' && st.texto === 'Esperando você' ? { ...st, texto: 'Com a cliente' } : st
+  }
   const [ver, setVer] = useState<'mes' | 'semana' | 'lista'>('mes')
   const [ref, setRef] = useState(new Date())
   const hoje = iso(new Date())
@@ -45,7 +50,7 @@ export default function CalendarioConteudo({ posts, onSelect }: { posts: any[]; 
     : format(ref, 'MMMM yyyy', { locale: ptBR })
 
   const linha = (p: any) => {
-    const st = statusPraCliente(p)
+    const st = status(p)
     return (
       <button key={p.id} onClick={() => onSelect(p)}
         className="w-full text-left flex items-center justify-between gap-3 py-3 border-t border-vinho/10 first:border-0 hover:text-vinho">
@@ -97,7 +102,7 @@ export default function CalendarioConteudo({ posts, onSelect }: { posts: any[]; 
                   fora && 'opacity-35', k === hoje && 'ring-2 ring-rosa')}>
                   <div className="text-xs text-gray-600">{format(d, 'd')}</div>
                   {ps.map(p => {
-                    const st = statusPraCliente(p)
+                    const st = status(p)
                     return (
                       <button key={p.id} onClick={() => onSelect(p)} title={`${p.titulo} · ${st.texto}`}
                         className={cn('mt-1 w-full rounded-md px-0 sm:px-1 py-0.5 text-left text-[10px] sm:text-[11px] font-medium leading-tight', st.classe)}>
@@ -112,7 +117,7 @@ export default function CalendarioConteudo({ posts, onSelect }: { posts: any[]; 
             })}
           </div>
           <div className="flex flex-wrap gap-2 mt-3">
-            {[['aprovado', 'Aprovado ou publicado'], ['aguardando_cliente', 'Esperando você'], ['alteracao', 'Em ajuste'], ['design', 'Em produção']].map(([s, l]) => (
+            {[['aprovado', 'Aprovado ou publicado'], ['aguardando_cliente', visao === 'agencia' ? 'Com a cliente' : 'Esperando você'], ['alteracao', 'Em ajuste'], ['design', 'Em produção']].map(([s, l]) => (
               <span key={s} className={cn('badge', statusPraCliente({ status_interno: s }).classe)}>{l}</span>
             ))}
           </div>

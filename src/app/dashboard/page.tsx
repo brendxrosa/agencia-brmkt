@@ -135,7 +135,7 @@ export default async function DashboardPage() {
   ;(clientes || []).forEach((c: any) => {
     if (!c.data_fim_contrato) return
     const d = differenceInDays(parseISO(c.data_fim_contrato), new Date())
-    if (d >= 0 && d <= 30) add({ key: 'c' + c.id, href: '/dashboard/clientes', cor: c.cor, titulo: 'Contrato de ' + c.nome + ' termina', quando: formatDate(c.data_fim_contrato, 'dd/MM') + ' · ' + d + ' dia(s)', area: 'Clientes', grupo: 'week' })
+    if (d >= 0 && d <= 30) add({ key: 'c' + c.id, href: '/dashboard/clientes/' + c.id, cor: c.cor, titulo: 'Contrato de ' + c.nome + ' termina', quando: formatDate(c.data_fim_contrato, 'dd/MM') + ' · ' + d + ' dia(s)', area: 'Clientes', grupo: 'week' })
   })
 
   // Tarefas cadastradas (essas têm quadradinho)

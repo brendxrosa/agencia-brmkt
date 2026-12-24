@@ -18,7 +18,7 @@ export default function AvisoVisualizacao() {
       if (!['admin', 'equipe'].includes(data?.role || '')) return
       setEhAgencia(true)
       setAtual(clienteEscolhido())
-      const { data: c } = await supabase.from('clientes').select('id, nome').eq('status', 'ativo').order('nome')
+      const { data: c } = await supabase.from('clientes').select('id, nome').eq('status', 'ativo').neq('tipo', 'terceirizado').order('nome')
       setClientes(c || [])
     })
   }, []) // eslint-disable-line react-hooks/exhaustive-deps

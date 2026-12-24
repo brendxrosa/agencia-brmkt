@@ -40,12 +40,13 @@ export default function FeedPreview({ nome, usuario, cor, posts, destaqueId, onS
           return (
             <button key={p.id} onClick={() => onSelect && onSelect(p)}
               className={'relative aspect-[4/5] bg-creme overflow-hidden text-left ' + (destaqueId === p.id ? 'ring-2 ring-inset ring-vinho' : '')}>
-              {capa ? (
-                <img src={capa} alt="" className="w-full h-full object-cover" />
-              ) : (
-                <div className="w-full h-full p-2 flex flex-col justify-end" style={{ backgroundColor: (cor || '#6B0F2A') + '22' }}>
-                  <p className="text-[10px] leading-tight text-gray-600 line-clamp-4">{p.titulo}</p>
-                </div>
+              {/* O título fica por baixo: aparece quando não tem capa ou quando o Drive não libera a foto */}
+              <div className="absolute inset-0 p-2 flex flex-col justify-end" style={{ backgroundColor: (cor || '#6B0F2A') + '22' }}>
+                <p className="text-[10px] leading-tight text-gray-600 line-clamp-4">{p.titulo}</p>
+              </div>
+              {capa && (
+                <img key={capa} src={capa} alt="" onError={e => { e.currentTarget.style.display = 'none' }}
+                  className="absolute inset-0 w-full h-full object-cover" />
               )}
               {p.tipo === 'reels' && <Play size={14} className="absolute top-1.5 right-1.5 text-white drop-shadow" fill="white" />}
               {p.tipo === 'carrossel' && <Layers size={14} className="absolute top-1.5 right-1.5 text-white drop-shadow" />}
