@@ -134,7 +134,8 @@ export default function ClienteDashboardPage() {
 
   const nomeCliente = (cliente?.nome || userName || '').trim()
   // "Ana Paula Estética Avançada" vira nome + complemento; se a empresa não começa com o nome, fica só o nome
-  const complemento = String(cliente?.empresa || '').startsWith(nomeCliente) ? cliente.empresa.slice(nomeCliente.length).trim() : ''
+  const empresa = String(cliente?.empresa || '')
+  const complemento = nomeCliente && empresa.startsWith(nomeCliente) ? empresa.slice(nomeCliente.length).trim() : ''
   const iniciais = nomeCliente.split(' ').slice(0, 2).map((n: string) => n[0]).join('').toUpperCase()
   const artigo = nomeCliente.startsWith('Shopping') ? 'do' : 'da'
 
