@@ -1,4 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,300..800&family=Instrument+Serif:ital@0;1&family=Square+Peg&family=JetBrains+Mono:wght@400;500&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,300..800&family=Instrument+Serif:ital@0;1&family=Quicksand:wght@400;500;600;700&family=Caveat:wght@500;700&family=Poppins:wght@400;500;600;700&family=Square+Peg&family=JetBrains+Mono:wght@400;500&display=swap');
 
 @tailwind base;
 @tailwind components;
@@ -16,6 +16,20 @@
   --lima: #D4F25A;
   --preto: #2B2224;
   --cinza: #888888;
+  /* Cores e fontes do Tailwind. O portal da cliente troca estes valores (lib/temas.ts) */
+  --c-vinho: 90 26 43;
+  --c-vinho-dark: 63 18 32;
+  --c-vinho-light: 138 68 88;
+  --c-rosa: 176 84 110;
+  --c-rosa-light: 201 122 144;
+  --c-rosa-pale: 245 207 200;
+  --c-offwhite: 241 230 210;
+  --c-creme: 233 220 196;
+  --c-papel: 251 246 236;
+  --c-lima: 212 242 90;
+  --c-lima-texto: 43 58 0;
+  --f-display: 'Instrument Serif', Georgia, serif;
+  --f-body: 'Bricolage Grotesque', system-ui, sans-serif;
 }
 
 * {
@@ -106,3 +120,9 @@ body {
 .rec-dot { display:inline-block; width:.45em; height:.45em; border-radius:50%; background:var(--lima); box-shadow:0 0 0 1.5px currentColor; vertical-align:.05em; }
 h1, h2, h3 { font-weight: 600; }
 .font-display { font-weight: 400; letter-spacing: -0.02em; }
+
+/* Portal da cliente: fonte e estilo de título do tema dela */
+.portal { font-family: var(--f-body); }
+.portal .page-title, .portal .section-title { font-style: var(--titulo-estilo); }
+.portal .page-title { font-size: calc(2.1rem * var(--escala-titulo, 1)); line-height: 1.1; }
+.portal .section-title { font-size: calc(1.35rem * var(--escala-titulo, 1)); line-height: 1.15; }

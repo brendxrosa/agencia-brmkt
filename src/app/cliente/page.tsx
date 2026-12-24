@@ -1,13 +1,16 @@
 'use client'
 import { clienteDoPortal, clienteEscolhido } from '@/lib/portal'
 
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { createClient } from '@/lib/supabase/client'
-import { cn, formatDate } from '@/lib/utils'
-import { CheckCircle, Clock, MessageCircle, FileText, Calendar, AlertCircle, Square, PauseCircle, XCircle, CreditCard } from 'lucide-react'
-import { format, parseISO, isToday, isTomorrow, differenceInDays } from 'date-fns'
-import { ptBR } from 'date-fns/locale'
+import { cn, formatDate, formatCurrency } from '@/lib/utils'
+import { MessageCircle, PauseCircle, XCircle, Check } from 'lucide-react'
 import Link from 'next/link'
+import { temaDoCliente } from '@/lib/temas'
+import PostModal from '@/components/PostModal'
+import FeedPreview from '@/components/FeedPreview'
+import CalendarioConteudo, { PRECISA_CLIENTE } from '@/components/portal/CalendarioConteudo'
+import PedirHorario from '@/components/portal/PedirHorario'
 
 export default function ClienteDashboardPage() {
   const supabase = createClient()
@@ -20,8 +23,11 @@ export default function ClienteDashboardPage() {
   const [briefings, setBriefings] = useState<any[]>([])
   const [respostas, setRespostas] = useState<any[]>([])
   const [docsPendentes, setDocsPendentes] = useState<any[]>([])
-  const [diasVencimento, setDiasVencimento] = useState<number | null>(null)
-  const [pagamentosPendentes, setPagamentosPendentes] = useState<any[]>([])
+  const [pagamentos, setPagamentos] = useState<any[]>([])
+  const [userId, setUserId] = useState('')
+  const [postAberto, setPostAberto] = useState<any>(null)
+  const [pedindo, setPedindo] = useState(false)
+  const [verFeitos, setVerFeitos] = useState(false)
 
   useEffect(() => {
     // Agência só entra no portal pelo botão "Ver portal da cliente" (que escolhe a cliente)
@@ -38,8 +44,7 @@ export default function ClienteDashboardPage() {
   const [userName, setUserName] = useState('')
   const [statusCliente, setStatusCliente] = useState<string>('ativo')
 
-  useEffect(() => {
-    async function init() {
+  const init = useCallback(async () => {
       try {
         const { data: { user } } = await supabase.auth.getUser()
         if (!user) { setLoading(false); return }
@@ -52,6 +57,7 @@ export default function ClienteDashboardPage() {
         if (!profile?.cliente_id) { setLoading(false); return }
 
         setClienteId(profile.cliente_id)
+        setUserId(user.id)
         setUserName(profile.nome || '')
 
         // Busca cliente primeiro pra checar status
@@ -63,23 +69,21 @@ export default function ClienteDashboardPage() {
         if (c?.status !== 'ativo') { setLoading(false); return }
 
         const [{ data: p }, { data: m }, { data: e }, { data: t }, { data: b }, { data: r }] = await Promise.all([
-          supabase.from('posts').select('id, titulo, tipo, status_interno')
-            .eq('cliente_id', profile.cliente_id)
-            .in('status_interno', ['aguardando_cliente','aprovacao_arte'])
-            .order('created_at', { ascending: false }),
+          supabase.from('posts').select('*').eq('cliente_id', profile.cliente_id)
+            .order('data_publicacao', { ascending: false }),
           supabase.from('mensagens').select('id, conteudo, created_at')
             .eq('cliente_id', profile.cliente_id)
             .eq('lida', false)
             .neq('autor_role', 'cliente'),
-          supabase.from('eventos').select('id, titulo, data_inicio, dia_todo, link_online')
+          supabase.from('eventos').select('id, titulo, tipo, data_inicio, dia_todo, link_online, status')
             .eq('cliente_id', profile.cliente_id)
             .eq('visivel_cliente', true)
             .gte('data_inicio', new Date().toISOString())
-            .order('data_inicio').limit(3),
+            .neq('status', 'cancelado')
+            .order('data_inicio').limit(6),
           supabase.from('tarefas').select('id, titulo, prazo, prioridade, status')
             .eq('cliente_id', profile.cliente_id)
             .eq('visivel_cliente', true)
-            .neq('status', 'concluida')
             .order('prazo'),
           supabase.from('briefings').select('id, nome').eq('ativo', true).or(`cliente_id.is.null,cliente_id.eq.${profile.cliente_id},clientes_ids.cs.{${profile.cliente_id}}`),
           supabase.from('briefing_respostas').select('briefing_id, concluido')
@@ -101,38 +105,53 @@ export default function ClienteDashboardPage() {
           .order('updated_at', { ascending: false })
         setDocsPendentes(docs || [])
 
-        // Dias pro próximo vencimento
-        if (c?.dia_vencimento) {
-          const hoje = new Date()
-          let proximo = new Date(hoje.getFullYear(), hoje.getMonth(), c.dia_vencimento)
-          if (proximo <= hoje) proximo = new Date(hoje.getFullYear(), hoje.getMonth() + 1, c.dia_vencimento)
-          setDiasVencimento(Math.ceil((proximo.getTime() - hoje.getTime()) / (1000 * 60 * 60 * 24)))
-        }
-
-        // Pagamentos pendentes/atrasados emitidos pela agência
         const { data: pags } = await supabase
           .from('pagamentos').select('*')
           .eq('cliente_id', profile.cliente_id)
-          .in('status', ['pendente', 'atrasado'])
-          .order('vencimento', { ascending: true })
-        setPagamentosPendentes(pags || [])
+          .order('vencimento', { ascending: false })
+        setPagamentos(pags || [])
       } catch (err) {
         console.error(err)
       } finally {
         setLoading(false)
       }
-    }
-    init()
-  }, [])
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => { init() }, [init])
 
   const briefingsPendentes = briefings.filter(b => {
     const resposta = respostas.find(r => r.briefing_id === b.id)
     return !resposta || !resposta.concluido
   })
 
-  const hora = new Date().getHours()
-  const saudacao = hora < 12 ? 'Bom dia' : hora < 18 ? 'Boa tarde' : 'Boa noite'
-  const primeiroNome = userName?.split(' ')[0] || ''
+  // Horários sempre no fuso de Salvador
+  const hojeISO = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Bahia' })
+  const dataHora = (iso: string, diaTodo?: boolean) => {
+    const d = new Date(iso)
+    const dia = d.toLocaleDateString('pt-BR', { timeZone: 'America/Bahia', weekday: 'short', day: '2-digit', month: '2-digit' })
+    return diaTodo ? dia : dia + ' às ' + d.toLocaleTimeString('pt-BR', { timeZone: 'America/Bahia', hour: '2-digit', minute: '2-digit' })
+  }
+
+  const nomeCliente = (cliente?.nome || userName || '').trim()
+  const complemento = (cliente?.empresa || '').replace(nomeCliente, '').trim()
+  const iniciais = nomeCliente.split(' ').slice(0, 2).map((n: string) => n[0]).join('').toUpperCase()
+  const artigo = nomeCliente.startsWith('Shopping') ? 'do' : 'da'
+
+  const pendentes = posts.filter(p => PRECISA_CLIENTE.includes(p.status_interno))
+  const doMes = posts.filter(p => String(p.data_publicacao || '').slice(0, 7) === hojeISO.slice(0, 7))
+  const publicados = doMes.filter(p => ['publicado', 'postado', 'concluido'].includes(p.status_interno))
+  const tarefasAbertas = tarefas.filter(t => t.status !== 'concluida')
+  const tarefasFeitas = tarefas.filter(t => t.status === 'concluida')
+  const emAberto = pagamentos.filter(p => ['pendente', 'atrasado'].includes(p.status)).sort((a, b) => String(a.vencimento).localeCompare(String(b.vencimento)))
+  const pagos = pagamentos.filter(p => p.status === 'pago')
+  const atrasado = (p: any) => p.status === 'atrasado' || (p.vencimento && p.vencimento < hojeISO)
+  const nadaPendente = !pendentes.length && !docsPendentes.length && !briefingsPendentes.length && !mensagens.length && !tarefasAbertas.length && !emAberto.some(atrasado)
+
+  async function alternarTarefa(t: any) {
+    const status = t.status === 'concluida' ? 'pendente' : 'concluida'
+    const { error } = await supabase.from('tarefas').update({ status }).eq('id', t.id)
+    if (!error) setTarefas(l => l.map(x => x.id === t.id ? { ...x, status } : x))
+  }
 
   if (loading) return (
     <div className="flex items-center justify-center h-64">
@@ -176,189 +195,164 @@ export default function ClienteDashboardPage() {
     </div>
   )
 
+  const chip = 'badge !px-3 !py-1 flex-shrink-0'
+  const amarelo = 'bg-[#F6E7A8] text-[#5E4B00]'
+  const verde = 'bg-[#D7E9C5] text-[#2E5314]'
+  const linha = 'flex items-center justify-between gap-4 py-3.5 border-t border-vinho/10'
+  const sub = 'text-sm text-gray-600 mt-1 mb-3'
+
+  const pendencia = (key: string, titulo: string, detalhe: string, etiqueta: string, acao: string | (() => void), cor = amarelo) => {
+    const miolo = (
+      <>
+        <span className="min-w-0 text-left">
+          <span className="block font-medium">{titulo}</span>
+          <span className="block text-[13px] text-gray-600">{detalhe}</span>
+        </span>
+        <span className={cn(chip, cor)}>{etiqueta}</span>
+      </>
+    )
+    return typeof acao === 'string'
+      ? <Link key={key} href={acao} className={cn(linha, 'hover:text-vinho')}>{miolo}</Link>
+      : <button key={key} onClick={acao} className={cn(linha, 'w-full hover:text-vinho')}>{miolo}</button>
+  }
+
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="page-title">{saudacao}, {primeiroNome}! 👋</h1>
-        <p className="text-gray-500 text-sm mt-1 capitalize">
-          {format(new Date(), "EEEE, dd 'de' MMMM", { locale: ptBR })}
+    <div>
+      {/* Capa com a identidade da cliente */}
+      <div className="rounded-[24px] px-5 pt-7 pb-16 lg:px-12 lg:pt-12 lg:pb-20" style={{ background: 'var(--capa)', color: 'var(--capa-texto)' }}>
+        <p className="font-display leading-[0.95]" style={{ fontSize: 'clamp(46px, 9vw, 88px)' }}>
+          {nomeCliente}
+          {complemento && complemento.length > 3 && !complemento.toLowerCase().includes(nomeCliente.toLowerCase()) && (
+            <span className="block italic text-[0.62em]">{complemento}</span>
+          )}
         </p>
       </div>
 
-      {/* Alertas */}
-      {(posts.length > 0 || mensagens.length > 0 || briefingsPendentes.length > 0 || docsPendentes.length > 0 || (diasVencimento !== null && diasVencimento <= 5) || pagamentosPendentes.length > 0) && (
-        <div className="space-y-3">
-          {posts.length > 0 && (
-            <Link href="/cliente/aprovacoes" className="card border-l-4 border-l-orange-400 bg-orange-50/50 flex items-center gap-3 hover:shadow-card-hover transition-all">
-              <AlertCircle size={20} className="text-orange-500 flex-shrink-0" />
-              <div className="flex-1">
-                <p className="text-sm font-semibold text-orange-700">{posts.length} post(s) aguardando sua aprovação</p>
-                <p className="text-xs text-orange-600">Clique para revisar e aprovar</p>
-              </div>
-              <span className="w-7 h-7 bg-orange-500 rounded-full text-white text-sm font-bold flex items-center justify-center flex-shrink-0">{posts.length}</span>
-            </Link>
-          )}
-          {mensagens.length > 0 && (
-            <Link href="/cliente/mensagens" className="card border-l-4 border-l-vinho bg-rosa-pale/20 flex items-center gap-3 hover:shadow-card-hover transition-all">
-              <MessageCircle size={20} className="text-vinho flex-shrink-0" />
-              <div className="flex-1">
-                <p className="text-sm font-semibold text-vinho">{mensagens.length} mensagem(ns) não lida(s)</p>
-                <p className="text-xs text-gray-500">Da equipe Agência BR MKT</p>
-              </div>
-              <span className="w-7 h-7 bg-vinho rounded-full text-white text-sm font-bold flex items-center justify-center flex-shrink-0">{mensagens.length}</span>
-            </Link>
-          )}
-          {briefingsPendentes.length > 0 && (
-            <Link href="/cliente/briefings" className="card border-l-4 border-l-purple-400 bg-purple-50/30 flex items-center gap-3 hover:shadow-card-hover transition-all">
-              <FileText size={20} className="text-purple-600 flex-shrink-0" />
-              <div className="flex-1">
-                <p className="text-sm font-semibold text-purple-700">{briefingsPendentes.length} briefing(s) para preencher</p>
-                <p className="text-xs text-purple-600">Ajuda a agência a conhecer melhor sua marca</p>
-              </div>
-            </Link>
-          )}
-          {docsPendentes.length > 0 && (
-            <Link href="/cliente/aprovacoes" className="card border-l-4 border-l-blue-400 bg-blue-50/30 flex items-center gap-3 hover:shadow-card-hover transition-all">
-              <FileText size={20} className="text-blue-600 flex-shrink-0" />
-              <div className="flex-1">
-                <p className="text-sm font-semibold text-blue-700">{docsPendentes.length} documento(s) aguardando sua aprovação</p>
-                <p className="text-xs text-blue-600">{docsPendentes[0]?.titulo}{docsPendentes.length > 1 ? ` e mais ${docsPendentes.length - 1}` : ''}</p>
-              </div>
-              <span className="w-7 h-7 bg-blue-500 rounded-full text-white text-sm font-bold flex items-center justify-center flex-shrink-0">{docsPendentes.length}</span>
-            </Link>
-          )}
-          {pagamentosPendentes.length > 0 && pagamentosPendentes.map(pag => {
-            const venc = new Date(pag.vencimento + 'T00:00:00')
-            const hoje = new Date(); hoje.setHours(0,0,0,0)
-            const diff = Math.ceil((venc.getTime() - hoje.getTime()) / (1000 * 60 * 60 * 24))
-            const atrasado = pag.status === 'atrasado' || diff < 0
-            return (
-              <div key={pag.id} className={`card border-l-4 flex items-center gap-3 ${atrasado ? 'border-l-red-500 bg-red-50/30' : 'border-l-orange-400 bg-orange-50/20'}`}>
-                <CreditCard size={20} className={atrasado ? 'text-red-500 flex-shrink-0' : 'text-orange-500 flex-shrink-0'} />
-                <div className="flex-1">
-                  <p className={`text-sm font-semibold ${atrasado ? 'text-red-700' : 'text-orange-700'}`}>
-                    {atrasado ? `⚠️ Pagamento atrasado — ${pag.mes_referencia}` : diff === 0 ? `Pagamento vence hoje — ${pag.mes_referencia}` : `Pagamento vence em ${diff} dia(s) — ${pag.mes_referencia}`}
-                  </p>
-                  <p className={`text-xs ${atrasado ? 'text-red-600' : 'text-orange-600'}`}>
-                    R$ {pag.valor?.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} · Venc. {new Date(pag.vencimento + 'T00:00:00').toLocaleDateString('pt-BR')}
-                  </p>
-                </div>
-              </div>
-            )
-          })}
-          {pagamentosPendentes.length === 0 && diasVencimento !== null && diasVencimento <= 5 && (
-            <div className="card border-l-4 border-l-orange-400 bg-orange-50/20 flex items-center gap-3">
-              <CreditCard size={20} className="text-orange-500 flex-shrink-0" />
-              <div className="flex-1">
-                <p className="text-sm font-semibold text-orange-700">
-                  {diasVencimento === 0 ? 'Pagamento vence hoje!' : `Pagamento vence em ${diasVencimento} dia(s)`}
-                </p>
-                <p className="text-xs text-orange-600">
-                  {cliente?.valor_mensal ? `R$ ${cliente.valor_mensal.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} · ` : ''}
-                  Dia {cliente?.dia_vencimento} · {cliente?.forma_pagamento || 'consulte a agência'}
-                </p>
-              </div>
-            </div>
-          )}
+      <div className="px-1 lg:px-12 -mt-11">
+        <div className="w-[88px] h-[88px] rounded-full bg-vinho text-white border-4 border-offwhite flex items-center justify-center font-display text-4xl">{iniciais}</div>
+        <h1 className="page-title mt-3">Painel {artigo} {nomeCliente.startsWith('Shopping') ? 'Shopping' : nomeCliente.split(' ')[0]}</h1>
+        <div className="flex flex-wrap gap-2 my-3">
+          <span className={cn(chip, verde)}>{publicados.length} de {doMes.length} posts do mês publicados</span>
+          {pendentes.length > 0 && <span className={cn(chip, amarelo)}>{pendentes.length} esperando você</span>}
         </div>
-      )}
-
-      {posts.length === 0 && mensagens.length === 0 && briefingsPendentes.length === 0 && docsPendentes.length === 0 && (diasVencimento === null || diasVencimento > 5) && pagamentosPendentes.length === 0 && (
-        <div className="card bg-emerald-50 border border-emerald-100 flex items-center gap-3">
-          <CheckCircle size={20} className="text-emerald-500 flex-shrink-0" />
-          <p className="text-sm text-emerald-700">Tudo em dia! Nenhuma pendência no momento. 🎉</p>
-        </div>
-      )}
-
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-        <div className="card">
-          <div className="flex items-center justify-between mb-4">
-            <h3 className="section-title text-base">Próximos eventos</h3>
-            <Link href="/cliente/agenda" className="text-xs text-vinho hover:underline">Ver agenda</Link>
-          </div>
-          {eventos.length === 0 ? (
-            <div className="text-center py-8">
-              <Calendar size={28} className="mx-auto mb-2 text-gray-200" />
-              <p className="text-sm text-gray-400">Nenhum evento próximo</p>
-            </div>
-          ) : (
-            <div className="space-y-3">
-              {eventos.map(evento => {
-                const data = parseISO(evento.data_inicio)
-                const ehHoje = isToday(data)
-                const ehAmanha = isTomorrow(data)
-                const dias = differenceInDays(data, new Date())
-                return (
-                  <div key={evento.id} className={cn('flex gap-3 p-3 rounded-xl', ehHoje ? 'bg-rosa-pale/30' : 'bg-creme/50')}>
-                    <div className={cn('w-12 h-12 rounded-xl flex flex-col items-center justify-center flex-shrink-0 text-white', ehHoje ? 'bg-vinho' : 'bg-gray-400')}>
-                      <span className="text-xs font-medium">{format(data, 'MMM', { locale: ptBR })}</span>
-                      <span className="text-lg font-bold leading-none">{format(data, 'd')}</span>
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <p className="text-sm font-medium text-gray-800">{evento.titulo}</p>
-                      <p className="text-xs text-gray-400 mt-0.5">
-                        {ehHoje ? '🔴 Hoje' : ehAmanha ? '🟡 Amanhã' : `em ${dias} dias`}
-                        {!evento.dia_todo && ` · ${format(data, 'HH:mm')}`}
-                      </p>
-                      {evento.link_online && (
-                        <a href={evento.link_online} target="_blank" rel="noopener noreferrer"
-                          className="text-xs text-vinho hover:underline">🔗 Entrar na reunião</a>
-                      )}
-                    </div>
-                  </div>
-                )
-              })}
-            </div>
-          )}
-        </div>
-
-        <div className="card">
-          <h3 className="section-title text-base mb-4">Minhas tarefas</h3>
-          {tarefas.length === 0 ? (
-            <div className="text-center py-8">
-              <CheckCircle size={28} className="mx-auto mb-2 text-gray-200" />
-              <p className="text-sm text-gray-400">Nenhuma tarefa pendente 🎉</p>
-            </div>
-          ) : (
-            <div className="space-y-2">
-              {tarefas.map(tarefa => (
-                <div key={tarefa.id} className="flex items-center gap-3 py-2 border-b border-gray-50 last:border-0">
-                  <Square size={16} className="text-gray-300 flex-shrink-0" />
-                  <div className="flex-1 min-w-0">
-                    <p className="text-sm font-medium text-gray-800 truncate">{tarefa.titulo}</p>
-                    {tarefa.prazo && <p className="text-xs text-gray-400">📅 {formatDate(tarefa.prazo)}</p>}
-                  </div>
-                  <span className={cn('badge text-xs flex-shrink-0', {
-                    'bg-red-100 text-red-700': tarefa.prioridade === 'urgente',
-                    'bg-orange-100 text-orange-700': tarefa.prioridade === 'alta',
-                    'bg-blue-100 text-blue-700': tarefa.prioridade === 'media',
-                    'bg-gray-100 text-gray-600': tarefa.prioridade === 'baixa',
-                  })}>{tarefa.prioridade}</span>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
+        <p className="max-w-xl text-[15px] text-gray-600 mb-4">Aqui você acompanha cada post, aprova o que precisa e fala com a gente. Tudo num lugar só.</p>
+        <button onClick={() => setPedindo(v => !v)} aria-expanded={pedindo}
+          className="bg-lima text-lima-texto font-bold text-sm px-6 min-h-[46px] rounded-full">Agendar reunião ou captação</button>
+        {pedindo && clienteId && <div className="mt-5"><PedirHorario clienteId={clienteId} userId={userId} onEnviado={init} /></div>}
       </div>
 
-      {cliente && (
-        <div className="card border-l-4 border-l-vinho">
-          <div className="flex items-center justify-between flex-wrap gap-4">
-            <div>
-              <h3 className="section-title text-base mb-1">Meu plano</h3>
-              <p className="text-sm text-gray-600">{cliente.plano} · R$ {cliente.valor_mensal?.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}/mês</p>
-              <p className="text-xs text-gray-400 mt-0.5">Vencimento todo dia {cliente.dia_vencimento}</p>
-            </div>
-            <div className="flex gap-3 flex-wrap">
-              <Link href="/cliente/docs" className="btn-secondary text-sm flex items-center gap-2">
-                <FileText size={14} /> Ver documentos
-              </Link>
-              <Link href="/cliente/mensagens" className="btn-primary text-sm flex items-center gap-2">
-                <MessageCircle size={14} /> Falar com a agência
-              </Link>
-            </div>
+      <div className="grid lg:grid-cols-[1.6fr_1fr] gap-6 mt-8 items-start">
+        <div className="space-y-6 min-w-0">
+          <section className="card !p-5 lg:!p-7">
+            <h2 className="section-title">O que precisa de você</h2>
+            <p className={sub}>Aprovações e pendências. Toque pra resolver.</p>
+            {emAberto.filter(atrasado).map(p => pendencia('pg' + p.id, 'Pagamento em atraso', `${p.mes_referencia || ''} · ${formatCurrency(p.valor)} · venceu ${formatDate(p.vencimento, 'dd/MM')}`, 'Atrasado', '#financeiro', 'bg-[#F8D7D3] text-[#8A1F1F]'))}
+            {pendentes.map(p => pendencia(p.id, p.titulo, (p.status_interno === 'aprovacao_arte' ? 'Aprovar a arte final' : 'Aprovar o texto') + (p.data_publicacao ? ' · sai ' + formatDate(String(p.data_publicacao).slice(0, 10), 'dd/MM') : ''), 'Aprovar', () => setPostAberto(p)))}
+            {docsPendentes.map(d => pendencia(d.id, d.titulo, 'Documento pra ler e aprovar', 'Aprovar', '/cliente/aprovacoes'))}
+            {briefingsPendentes.map(b => pendencia(b.id, b.nome, 'Formulário rápido', 'Responder', '/cliente/briefings', 'bg-creme text-vinho-dark'))}
+            {mensagens.length > 0 && pendencia('msg', `${mensagens.length} mensagem(ns) nova(s)`, 'Da equipe BR MKT', 'Ler', '/cliente/mensagens', 'bg-rosa-pale text-vinho')}
+            {[...tarefasAbertas, ...(verFeitos ? tarefasFeitas : [])].map(t => {
+              const feita = t.status === 'concluida'
+              return (
+                <div key={t.id} className={linha}>
+                  <span className="flex items-center gap-3 min-w-0">
+                    <button onClick={() => alternarTarefa(t)} aria-label={(feita ? 'Reabrir: ' : 'Marcar como feito: ') + t.titulo}
+                      className="w-7 h-7 rounded-lg border-2 border-rosa bg-papel text-[#2E5314] flex items-center justify-center flex-shrink-0">{feita && <Check size={16} />}</button>
+                    <span className="min-w-0">
+                      <span className={cn('block font-medium', feita && 'line-through text-gray-600')}>{t.titulo}</span>
+                      {t.prazo && <span className="block text-[13px] text-gray-600">até {formatDate(t.prazo, 'dd/MM')}</span>}
+                    </span>
+                  </span>
+                  <span className={cn(chip, feita ? verde : 'bg-creme text-vinho-dark')}>{feita ? 'Feito' : 'Pra fazer'}</span>
+                </div>
+              )
+            })}
+            {nadaPendente && <p className={cn('rounded-xl px-4 py-3 text-sm', verde)}>Tudo em dia! Nada esperando você agora. 🎉</p>}
+            {tarefasFeitas.length > 0 && (
+              <button onClick={() => setVerFeitos(v => !v)} className="mt-3 text-[13px] text-gray-600 underline min-h-[40px]">
+                {verFeitos ? 'Esconder concluídos' : 'Ver concluídos'} ({tarefasFeitas.length})
+              </button>
+            )}
+          </section>
+
+          <section className="card !p-4 lg:!p-7">
+            <h2 className="section-title">Calendário de conteúdo</h2>
+            <p className={sub}>Toque em um post pra ver, aprovar ou pedir ajuste.</p>
+            <CalendarioConteudo posts={posts} onSelect={setPostAberto} />
+          </section>
+
+          <section className="card !p-5 lg:!p-7">
+            <h2 className="section-title">Suas reuniões e próximos eventos</h2>
+            <p className={sub}>O que você pediu fica “em análise” até a Brenda confirmar.</p>
+            {eventos.length === 0 && <p className="text-sm text-gray-600 border-t border-vinho/10 pt-3">Nada marcado por enquanto.</p>}
+            {eventos.map(e => (
+              <div key={e.id} className={linha}>
+                <span className="min-w-0">
+                  <span className="block font-medium">{e.titulo}</span>
+                  <span className="block text-[13px] text-gray-600">{dataHora(e.data_inicio, e.dia_todo)}</span>
+                  {e.link_online && <a href={e.link_online} target="_blank" rel="noopener noreferrer" className="text-[13px] text-vinho underline">Entrar na reunião</a>}
+                </span>
+                <span className={cn(chip, e.status === 'pendente' ? 'bg-creme text-vinho-dark' : verde)}>{e.status === 'pendente' ? 'Em análise' : 'Confirmado'}</span>
+              </div>
+            ))}
+            <Link href="/cliente/agenda" className="inline-block mt-3 text-[13px] text-vinho underline">Abrir agenda</Link>
+          </section>
+        </div>
+
+        <section className="min-w-0">
+          <h2 className="section-title">Prévia do feed</h2>
+          <p className={sub}>Atualiza conforme as artes ficam prontas.</p>
+          <FeedPreview nome={nomeCliente || 'Seu perfil'} usuario={cliente?.instagram} cor={temaDoCliente(cliente).cores.vinho}
+            posts={posts.filter(p => p.tipo !== 'stories').slice(0, 12)} onSelect={setPostAberto} />
+        </section>
+      </div>
+
+      <section id="financeiro" className="card !p-5 lg:!p-7 mt-6 scroll-mt-20">
+        <h2 className="section-title">Plano e pagamento</h2>
+        <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-3 mt-4">
+          <div className="bg-offwhite rounded-2xl p-4">
+            <p className="text-[13px] text-gray-600">Mensalidade</p>
+            <p className="font-display text-3xl text-vinho my-1">{formatCurrency(emAberto[0]?.valor ?? cliente?.valor_mensal ?? 0)}</p>
+            {emAberto[0]
+              ? <span className={cn(chip, atrasado(emAberto[0]) ? 'bg-[#F8D7D3] text-[#8A1F1F]' : amarelo)}>{atrasado(emAberto[0]) ? 'venceu' : 'vence'} {formatDate(emAberto[0].vencimento, 'dd/MM')}</span>
+              : cliente?.dia_vencimento && <span className={cn(chip, 'bg-creme text-vinho-dark')}>todo dia {cliente.dia_vencimento}</span>}
+          </div>
+          <div className="bg-offwhite rounded-2xl p-4">
+            <p className="text-[13px] text-gray-600">Pagamentos feitos</p>
+            {pagos.length === 0 && <p className="mt-2 text-sm">Nenhum registrado ainda.</p>}
+            {pagos.slice(0, 3).map(p => <p key={p.id} className="mt-1.5 text-sm flex justify-between gap-2"><span>{p.mes_referencia || formatDate(p.vencimento, 'MM/yyyy')}</span><span className="text-[#2E5314] font-medium">pago</span></p>)}
+          </div>
+          <div className="bg-offwhite rounded-2xl p-4">
+            <p className="text-[13px] text-gray-600">Notas e faturas</p>
+            <p className="font-medium my-2">Documentos fiscais</p>
+            <Link href="/cliente/docs" className="text-sm text-vinho underline">Ver documentos</Link>
+          </div>
+          <div className="bg-offwhite rounded-2xl p-4">
+            <p className="text-[13px] text-gray-600">Contrato</p>
+            <p className="font-medium my-2">{cliente?.data_fim_contrato ? 'Vigente até ' + formatDate(cliente.data_fim_contrato) : 'Sem data de término'}</p>
+            {cliente?.plano && <span className={cn(chip, verde)}>Plano {cliente.plano}</span>}
           </div>
         </div>
+      </section>
+
+      <section className="mt-8">
+        <h2 className="section-title mb-4">Tudo sobre o seu conteúdo</h2>
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          {[
+            ['/cliente/briefings', 'Briefing'], ['/cliente/docs', 'Contrato, estratégia e documentos'],
+            ['/cliente/mensagens', 'Falar com a gente'], ['/cliente/suporte', 'Tirar uma dúvida'],
+          ].map(([href, label], i) => (
+            <Link key={href} href={href} className="card !p-0 overflow-hidden hover:shadow-card-hover transition-shadow">
+              <div className={cn('h-20 flex items-center justify-center font-display text-4xl text-white', i % 2 ? 'bg-rosa' : 'bg-vinho')} aria-hidden>{iniciais}</div>
+              <div className="px-4 py-3 text-sm font-medium">{label}</div>
+            </Link>
+          ))}
+        </div>
+      </section>
+
+      {postAberto && (
+        <PostModal post={postAberto} userId={userId} userName={userName}
+          onClose={() => setPostAberto(null)} onAtualizado={() => { init(); setPostAberto(null) }} />
       )}
     </div>
   )

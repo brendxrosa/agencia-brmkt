@@ -146,7 +146,7 @@ export default function ClienteCalendarioPage() {
                     )}
                     {es.slice(0,1).map(e => (
                       <div key={e.id} className="w-full flex items-center gap-0.5 rounded overflow-hidden"
-                        style={{ backgroundColor: selecionado ? 'rgba(255,255,255,0.1)' : '#6B0F2A18' }}>
+                        style={{ backgroundColor: selecionado ? 'rgba(255,255,255,0.1)' : 'rgb(var(--c-vinho) / 0.1)' }}>
                         <div className="w-1 h-3.5 flex-shrink-0 rounded-sm bg-vinho" />
                         <span className={cn('truncate leading-none py-0.5', selecionado ? 'text-white/80' : 'text-gray-600')}
                           style={{ fontSize: '9px' }}>

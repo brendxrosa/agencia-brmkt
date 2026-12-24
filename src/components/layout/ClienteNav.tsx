@@ -30,10 +30,10 @@ export default function ClienteNav({ profile }: { profile: any }) {
   const [pendentes, setPendentes] = useState(0)
 
   const clienteInfo = profile?.clientes
-  const cor = clienteInfo?.cor || '#6B0F2A'
-  const nomeUsuario = profile?.nome || clienteInfo?.nome || 'Cliente'
+  const nomeUsuario = (clienteInfo?.nome || profile?.nome || 'Cliente').trim()
   const iniciais = nomeUsuario.split(' ').slice(0, 2).map((n: string) => n[0]).join('').toUpperCase()
-  const fotoUrl = profile?.avatar_url || null
+  const ehAgencia = ['admin', 'equipe'].includes(profile?.role || '')
+  const fotoUrl = (!ehAgencia && profile?.avatar_url) || null
 
   useEffect(() => {
     async function contarPendentes() {
@@ -64,23 +64,22 @@ export default function ClienteNav({ profile }: { profile: any }) {
 
   return (
     <>
-      <header className="bg-white border-b border-gray-100 sticky top-0 z-40 shadow-sm">
-        <div className="max-w-4xl mx-auto px-4">
+      <header className="bg-papel border-b border-vinho/10 sticky top-0 z-40 shadow-sm">
+        <div className="max-w-6xl mx-auto px-4">
           <div className="flex items-center justify-between h-14">
             <div className="flex items-center gap-3">
-              <div className="w-8 h-8 rounded-lg flex items-center justify-center text-white font-bold text-sm flex-shrink-0"
-                style={{ backgroundColor: cor }}>
+              <div className="w-8 h-8 rounded-full bg-vinho flex items-center justify-center text-white font-bold text-sm flex-shrink-0 overflow-hidden">
                 {fotoUrl ? (
                   <img src={fotoUrl} alt={nomeUsuario} className="w-full h-full object-cover rounded-lg" />
                 ) : iniciais}
               </div>
-              <div className="hidden sm:block">
+              <div className="whitespace-nowrap">
                 <p className="text-sm font-semibold text-gray-800 leading-tight">{nomeUsuario}</p>
                 <p className="text-xs text-gray-400">Agência BR MKT</p>
               </div>
             </div>
 
-            <nav className="hidden md:flex items-center gap-0.5">
+            <nav className="hidden lg:flex items-center gap-0.5">
               {navItems.map(({ href, label, icon: Icon, badge }) => {
                 const ativo = isActive(href)
                 const temPendente = badge && pendentes > 0
@@ -109,12 +108,12 @@ export default function ClienteNav({ profile }: { profile: any }) {
 
             <div className="flex items-center gap-2">
               <button onClick={handleLogout}
-                className="hidden md:flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs text-gray-400 hover:text-red-500 hover:bg-red-50 transition-all">
+                className="hidden lg:flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs text-gray-400 hover:text-red-500 hover:bg-red-50 transition-all">
                 <LogOut size={14} />
                 <span>Sair</span>
               </button>
               <button onClick={() => setMobileAberto(true)}
-                className="md:hidden w-9 h-9 rounded-xl bg-creme flex items-center justify-center relative">
+                className="lg:hidden w-9 h-9 rounded-xl bg-creme flex items-center justify-center relative">
                 <Menu size={18} className="text-gray-600" />
                 {pendentes > 0 && (
                   <span className="absolute -top-1 -right-1 w-4 h-4 bg-rosa rounded-full animate-pulse" />
@@ -126,18 +125,17 @@ export default function ClienteNav({ profile }: { profile: any }) {
       </header>
 
       {mobileAberto && (
-        <div className="md:hidden fixed inset-0 z-50 bg-black/50 backdrop-blur-sm"
+        <div className="lg:hidden fixed inset-0 z-50 bg-black/50 backdrop-blur-sm"
           onClick={() => setMobileAberto(false)} />
       )}
 
       <div className={cn(
-        'md:hidden fixed top-0 right-0 h-screen w-72 bg-white z-50 shadow-xl transition-transform duration-300 flex flex-col',
+        'lg:hidden fixed top-0 right-0 h-screen w-72 bg-papel z-50 shadow-xl transition-transform duration-300 flex flex-col',
         mobileAberto ? 'translate-x-0' : 'translate-x-full'
       )}>
         <div className="flex items-center justify-between px-4 py-4 border-b border-gray-100">
           <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl flex items-center justify-center text-white font-bold"
-              style={{ backgroundColor: cor }}>
+            <div className="w-9 h-9 rounded-full bg-vinho flex items-center justify-center text-white font-bold overflow-hidden">
               {fotoUrl ? (
                   <img src={fotoUrl} alt={nomeUsuario} className="w-full h-full object-cover rounded-xl" />
                 ) : iniciais}

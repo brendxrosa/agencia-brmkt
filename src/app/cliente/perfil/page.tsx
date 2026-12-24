@@ -89,7 +89,7 @@ export default function ClientePerfilPage() {
       <div className="flex flex-col items-center gap-3 py-2">
         <div className="relative">
           <div className="w-20 h-20 rounded-2xl overflow-hidden flex items-center justify-center text-white text-2xl font-bold"
-            style={{ backgroundColor: cliente?.cor || '#6B0F2A' }}>
+            style={{ backgroundColor: 'rgb(var(--c-vinho))' }}>
             {profile?.avatar_url
               ? <img src={profile.avatar_url} alt="Avatar" className="w-full h-full object-cover" />
               : (profile?.nome?.split(' ').slice(0, 2).map((n: string) => n[0]).join('').toUpperCase() || 'VC')}
@@ -125,7 +125,7 @@ export default function ClientePerfilPage() {
       <div className="card space-y-4">
         <div className="flex items-center gap-4 pb-4 border-b border-gray-100">
           <div className="w-16 h-16 rounded-2xl flex items-center justify-center text-white font-display font-bold text-2xl flex-shrink-0"
-            style={{ backgroundColor: cliente?.cor || '#6B0F2A' }}>
+            style={{ backgroundColor: 'rgb(var(--c-vinho))' }}>
             {profile?.nome?.charAt(0) || 'C'}
           </div>
           <div>

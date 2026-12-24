@@ -91,7 +91,7 @@ export default function ClienteAgendaPage() {
       // Solicitações do próprio cliente
       supabase.from('eventos').select('*')
         .eq('cliente_id', profile.cliente_id)
-        .eq('solicitado_por', user.id)
+        .not('solicitado_por', 'is', null)
         .gte('data_inicio', inicio).lte('data_inicio', fim + 'T23:59:59')
     ])
 
