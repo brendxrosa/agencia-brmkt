@@ -50,7 +50,7 @@ export default function FeedPreview({ nome, usuario, cor, posts, destaqueId, onS
               {p.tipo === 'reels' && <Play size={14} className="absolute top-1.5 right-1.5 text-white drop-shadow" fill="white" />}
               {p.tipo === 'carrossel' && <Layers size={14} className="absolute top-1.5 right-1.5 text-white drop-shadow" />}
               {futuro && (
-                <span className="absolute bottom-1 left-1 text-[9px] bg-black/60 text-white rounded px-1">
+                <span className="absolute top-1.5 left-1.5 text-[9px] bg-black/60 text-white rounded px-1">
                   {String(p.data_publicacao).slice(8, 10) + '/' + String(p.data_publicacao).slice(5, 7)}
                 </span>
               )}

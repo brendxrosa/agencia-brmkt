@@ -133,7 +133,8 @@ export default function ClienteDashboardPage() {
   }
 
   const nomeCliente = (cliente?.nome || userName || '').trim()
-  const complemento = (cliente?.empresa || '').replace(nomeCliente, '').trim()
+  // "Ana Paula Estética Avançada" vira nome + complemento; se a empresa não começa com o nome, fica só o nome
+  const complemento = String(cliente?.empresa || '').startsWith(nomeCliente) ? cliente.empresa.slice(nomeCliente.length).trim() : ''
   const iniciais = nomeCliente.split(' ').slice(0, 2).map((n: string) => n[0]).join('').toUpperCase()
   const artigo = nomeCliente.startsWith('Shopping') ? 'do' : 'da'
 
@@ -222,7 +223,7 @@ export default function ClienteDashboardPage() {
       <div className="rounded-[24px] px-5 pt-7 pb-16 lg:px-12 lg:pt-12 lg:pb-20" style={{ background: 'var(--capa)', color: 'var(--capa-texto)' }}>
         <p className="font-display leading-[0.95]" style={{ fontSize: 'clamp(46px, 9vw, 88px)' }}>
           {nomeCliente}
-          {complemento && complemento.length > 3 && !complemento.toLowerCase().includes(nomeCliente.toLowerCase()) && (
+          {complemento && (
             <span className="block italic text-[0.62em]">{complemento}</span>
           )}
         </p>
@@ -247,7 +248,7 @@ export default function ClienteDashboardPage() {
             <h2 className="section-title">O que precisa de você</h2>
             <p className={sub}>Aprovações e pendências. Toque pra resolver.</p>
             {emAberto.filter(atrasado).map(p => pendencia('pg' + p.id, 'Pagamento em atraso', `${p.mes_referencia || ''} · ${formatCurrency(p.valor)} · venceu ${formatDate(p.vencimento, 'dd/MM')}`, 'Atrasado', '#financeiro', 'bg-[#F8D7D3] text-[#8A1F1F]'))}
-            {pendentes.map(p => pendencia(p.id, p.titulo, (p.status_interno === 'aprovacao_arte' ? 'Aprovar a arte final' : 'Aprovar o texto') + (p.data_publicacao ? ' · sai ' + formatDate(String(p.data_publicacao).slice(0, 10), 'dd/MM') : ''), 'Aprovar', () => setPostAberto(p)))}
+            {pendentes.map(p => pendencia(p.id, p.titulo, (p.status_interno === 'aprovacao_arte' ? 'Aprovar a arte final' : 'Aprovar o texto') + (p.data_publicacao ? (String(p.data_publicacao).slice(0, 10) < hojeISO ? ' · estava previsto pra ' : ' · sai ') + formatDate(String(p.data_publicacao).slice(0, 10), 'dd/MM') : ''), 'Aprovar', () => setPostAberto(p)))}
             {docsPendentes.map(d => pendencia(d.id, d.titulo, 'Documento pra ler e aprovar', 'Aprovar', '/cliente/aprovacoes'))}
             {briefingsPendentes.map(b => pendencia(b.id, b.nome, 'Formulário rápido', 'Responder', '/cliente/briefings', 'bg-creme text-vinho-dark'))}
             {mensagens.length > 0 && pendencia('msg', `${mensagens.length} mensagem(ns) nova(s)`, 'Da equipe BR MKT', 'Ler', '/cliente/mensagens', 'bg-rosa-pale text-vinho')}
