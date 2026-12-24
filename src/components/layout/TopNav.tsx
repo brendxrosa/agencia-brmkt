@@ -4,24 +4,25 @@ import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import { useEffect, useState } from 'react'
 import { createClient } from '@/lib/supabase/client'
+import { escolherClienteDoPortal } from '@/lib/portal'
 import NotificacoesSino from '@/components/layout/NotificacoesSino'
 
+// Menu principal (o que mais se usa)
+const ATALHOS = [
+  { href: '/dashboard/calendario', label: 'Calendário de conteúdo' },
+  { href: '/dashboard/kanban', label: 'Kanban' },
+  { href: '/dashboard/caixa-de-entrada', label: 'Caixa de entrada' },
+  { href: '/dashboard/conexoes', label: 'Conexões' },
+]
+
 const MAIS = [
-  { href: '/dashboard/kanban', label: 'Kanban de conteúdo' },
-  { href: '/dashboard/calendario', label: 'Calendário' },
-  { href: '/dashboard/minha-agenda', label: 'Agenda' },
+  { href: '/dashboard/minha-agenda', label: 'Google Agenda' },
+  { href: '/dashboard/tarefas', label: 'Tarefas' },
   { href: '/dashboard/docs', label: 'Documentos' },
   { href: '/dashboard/financeiro', label: 'Financeiro' },
   { href: '/dashboard/briefings', label: 'Briefings' },
   { href: '/dashboard/relatorios', label: 'Relatórios' },
   { href: '/dashboard/equipe', label: 'Equipe' },
-  { href: '/dashboard/conexoes', label: 'Conexões (Instagram)' },
-]
-
-const ATALHOS = [
-  { href: '/dashboard#tarefas', label: 'Tarefas e agenda' },
-  { href: '/dashboard#conteudo', label: 'Conteúdo geral' },
-  { href: '/dashboard#inbox', label: 'Caixa de entrada' },
   { href: '/dashboard#abas', label: 'Estratégia · Dinheiro · Prompts' },
 ]
 
@@ -32,14 +33,20 @@ export default function TopNav() {
   const [clientes, setClientes] = useState<{ id: string; nome: string; status: string }[]>([])
   const [abreCli, setAbreCli] = useState(false)
   const [abreMais, setAbreMais] = useState(false)
+  const [abrePortal, setAbrePortal] = useState(false)
   const [menu, setMenu] = useState(false)
 
   useEffect(() => {
-    supabase.from('clientes').select('id, nome, status').order('nome').then(({ data }) => setClientes(data || []))
+    supabase.from('clientes').select('id, nome, status').eq('status', 'ativo').order('nome').then(({ data }) => setClientes(data || []))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  useEffect(() => { setAbreCli(false); setAbreMais(false); setMenu(false) }, [pathname])
+  useEffect(() => { setAbreCli(false); setAbreMais(false); setAbrePortal(false); setMenu(false) }, [pathname])
+
+  function verPortal(id: string) {
+    escolherClienteDoPortal(id)
+    window.location.href = '/cliente'
+  }
 
   async function sair() {
     await supabase.auth.signOut()
@@ -64,9 +71,7 @@ export default function TopNav() {
             {abreCli && (
               <div className={painel}>
                 {clientes.map(c => (
-                  <Link key={c.id} href={'/dashboard/clientes?id=' + c.id} className={dd}>
-                    {c.nome}{c.status !== 'ativo' ? ' (' + c.status + ')' : ''}
-                  </Link>
+                  <Link key={c.id} href={'/dashboard/clientes?id=' + c.id} className={dd}>{c.nome}</Link>
                 ))}
                 <Link href="/dashboard/clientes" className={dd + ' !text-[#B0546E]'}>+ Novo cliente</Link>
               </div>
@@ -88,9 +93,20 @@ export default function TopNav() {
           <Link href="/dashboard/anotar" aria-label="Anotar tarefa" className="bg-[#F5CFC8] text-[#5A1A2B] no-underline font-bold text-[12px] lg:text-sm px-3 lg:px-5 py-1.5 lg:py-3 rounded-full hover:text-[#5A1A2B] whitespace-nowrap">
             + Anotar
           </Link>
-          <Link href="/cliente" className="bg-[#D4F25A] text-[#2B3A00] no-underline font-bold text-[12px] lg:text-sm px-3 lg:px-5 py-1.5 lg:py-3 rounded-full hover:text-[#2B3A00] whitespace-nowrap">
-            <span className="lg:hidden">Portal</span><span className="hidden lg:inline">Ver portal da Ana</span>
-          </Link>
+          <div className="relative">
+            <button onClick={() => { setAbrePortal(v => !v); setAbreCli(false); setAbreMais(false) }}
+              className="bg-[#D4F25A] text-[#2B3A00] font-bold text-[12px] lg:text-sm px-3 lg:px-5 py-1.5 lg:py-3 rounded-full whitespace-nowrap border-0 cursor-pointer">
+              <span className="lg:hidden">Portal ▾</span><span className="hidden lg:inline">Ver portal da cliente ▾</span>
+            </button>
+            {abrePortal && (
+              <div className={painel + ' !left-auto right-0'}>
+                <p className="px-3.5 pt-1 pb-2 text-xs text-[#7A5A60]">Ver o portal como a cliente vê:</p>
+                {clientes.map(c => (
+                  <button key={c.id} onClick={() => verPortal(c.id)} className={dd + ' w-full text-left bg-transparent border-0 cursor-pointer'}>{c.nome}</button>
+                ))}
+              </div>
+            )}
+          </div>
           <button onClick={sair} className={nav + ' hidden lg:inline-block'}>Sair</button>
           <button onClick={() => setMenu(v => !v)} aria-label="Menu"
             className="lg:hidden w-9 h-9 rounded-full bg-white/10 text-lg leading-none text-[#F1E6D2] border-0">{menu ? '×' : '☰'}</button>
@@ -102,12 +118,10 @@ export default function TopNav() {
         <div className="lg:hidden border-t border-white/10 px-3 py-2 max-h-[70vh] overflow-y-auto bg-[#4A1423]">
           <p className="px-3 pt-1 pb-1 text-[11px] uppercase tracking-wider text-[#F5CFC8]">Clientes</p>
           {clientes.map(c => (
-            <Link key={c.id} href={'/dashboard/clientes?id=' + c.id} className={item}>
-              {c.nome}{c.status !== 'ativo' ? ' (' + c.status + ')' : ''}
-            </Link>
+            <Link key={c.id} href={'/dashboard/clientes?id=' + c.id} className={item}>{c.nome}</Link>
           ))}
           <Link href="/dashboard/clientes" className={item + ' !text-[#F5CFC8]'}>+ Novo cliente</Link>
-          <p className="px-3 pt-3 pb-1 text-[11px] uppercase tracking-wider text-[#F5CFC8]">Nesta página</p>
+          <p className="px-3 pt-3 pb-1 text-[11px] uppercase tracking-wider text-[#F5CFC8]">Principal</p>
           {ATALHOS.map(a => <Link key={a.href} href={a.href} className={item}>{a.label}</Link>)}
           <p className="px-3 pt-3 pb-1 text-[11px] uppercase tracking-wider text-[#F5CFC8]">Mais</p>
           {MAIS.map(l => <Link key={l.href} href={l.href} className={item}>{l.label}</Link>)}

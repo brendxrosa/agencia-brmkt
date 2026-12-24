@@ -158,7 +158,7 @@ export default function CalendarioPage() {
     <div className="space-y-4">
       <div className="flex items-center justify-between gap-3 flex-wrap">
         <div>
-          <h1 className="page-title">Calendário</h1>
+          <h1 className="page-title">Calendário de conteúdo</h1>
           <p className="text-gray-500 text-sm mt-1">{doMes.length} posts em {format(mes, 'MMMM', { locale: ptBR })}</p>
         </div>
         <div className="flex gap-2 flex-wrap items-center">

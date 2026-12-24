@@ -1,4 +1,5 @@
 'use client'
+import { clienteDoPortal, clienteEscolhido } from '@/lib/portal'
 
 import { useEffect, useState } from 'react'
 import { createClient } from '@/lib/supabase/client'
@@ -23,14 +24,11 @@ export default function ClienteDashboardPage() {
   const [pagamentosPendentes, setPagamentosPendentes] = useState<any[]>([])
 
   useEffect(() => {
-    // Verifica role — admin/equipe não pode acessar portal do cliente
-    supabase.from('profiles').select('role').then(({ data }) => {
-      // pega o user atual
-    })
+    // Agência só entra no portal pelo botão "Ver portal da cliente" (que escolhe a cliente)
     supabase.auth.getUser().then(({ data: { user } }) => {
       if (!user) { window.location.href = '/auth/cliente-login'; return }
       supabase.from('profiles').select('role').eq('id', user.id).single().then(({ data }) => {
-        if (data?.role === 'admin' || data?.role === 'equipe') {
+        if ((data?.role === 'admin' || data?.role === 'equipe') && !clienteEscolhido()) {
           window.location.href = '/dashboard'
         }
       })
@@ -47,7 +45,9 @@ export default function ClienteDashboardPage() {
         if (!user) { setLoading(false); return }
 
         const { data: profile } = await supabase
-          .from('profiles').select('cliente_id, nome').eq('id', user.id).single()
+          .from('profiles').select('cliente_id, nome, role').eq('id', user.id).single()
+
+        if (profile) profile.cliente_id = clienteDoPortal(profile)
 
         if (!profile?.cliente_id) { setLoading(false); return }
 

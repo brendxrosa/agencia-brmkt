@@ -1,4 +1,5 @@
 'use client'
+import { clienteDoPortal } from '@/lib/portal'
 
 import { useEffect, useState } from 'react'
 import { createClient } from '@/lib/supabase/client'
@@ -36,7 +37,8 @@ export default function ClienteDocsPage() {
     if (!user) return
 
     const { data: profile } = await supabase
-      .from('profiles').select('cliente_id').eq('id', user.id).single()
+      .from('profiles').select('cliente_id, role').eq('id', user.id).single()
+    if (profile) profile.cliente_id = clienteDoPortal(profile)
     if (!profile?.cliente_id) return
 
     const [{ data: d }, { data: p }, { data: c }] = await Promise.all([

@@ -134,7 +134,7 @@ export default function MinhaAgendaPage() {
     <div className="space-y-4">
       <div className="flex items-center justify-between gap-3 flex-wrap">
         <div>
-          <h1 className="page-title">Minha agenda</h1>
+          <h1 className="page-title">Google Agenda</h1>
           <p className="text-gray-500 text-sm mt-1">
             Só seus compromissos, sem os posts dos clientes.
             {googleOk === false && ' Google Agenda ainda não conectado.'}

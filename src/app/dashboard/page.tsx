@@ -344,7 +344,10 @@ export default async function DashboardPage() {
         </div>
 
         <div className="hm-card" id="inbox" style={{ marginTop: 24, background: '#F5CFC8' }}>
-          <h2 className="hm-h2 font-display">Caixa de entrada</h2>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+            <h2 className="hm-h2 font-display">Caixa de entrada</h2>
+            <Link href="/dashboard/caixa-de-entrada" className="hm-chip vin" style={{ textDecoration: 'none' }}>Abrir caixa de entrada</Link>
+          </div>
           <p className="hm-sub" style={{ color: '#5A1A2B' }}>O que os clientes mandaram e está esperando você.</p>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(260px,1fr))', gap: 16 }}>
             <Link href="/dashboard/minha-agenda" style={{ background: '#FBF6EC', borderRadius: 16, padding: 20, textDecoration: 'none', color: '#2B1218', display: 'block' }}>

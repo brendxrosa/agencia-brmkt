@@ -1,4 +1,5 @@
 'use client'
+import { clienteDoPortal } from '@/lib/portal'
 
 import { useEffect, useState, useCallback } from 'react'
 import { createClient } from '@/lib/supabase/client'
@@ -28,7 +29,8 @@ export default function ClienteCalendarioPage() {
     const { data: { user } } = await supabase.auth.getUser()
     if (!user) return
     setUserId(user.id)
-    const { data: profile } = await supabase.from('profiles').select('cliente_id, nome').eq('id', user.id).single()
+    const { data: profile } = await supabase.from('profiles').select('cliente_id, nome, role').eq('id', user.id).single()
+    if (profile) profile.cliente_id = clienteDoPortal(profile)
     if (!profile?.cliente_id) return
     setClienteId(profile.cliente_id)
     setUserName(profile.nome || 'Cliente')

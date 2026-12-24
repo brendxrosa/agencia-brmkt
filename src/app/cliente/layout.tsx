@@ -1,5 +1,6 @@
 import { createClient } from '@/lib/supabase/server'
 import ClienteNav from '@/components/layout/ClienteNav'
+import AvisoVisualizacao from '@/components/layout/AvisoVisualizacao'
 
 export default async function ClienteLayout({ children }: { children: React.ReactNode }) {
   const supabase = createClient()
@@ -14,6 +15,7 @@ export default async function ClienteLayout({ children }: { children: React.Reac
 
   return (
     <div className="min-h-screen bg-offwhite">
+      <AvisoVisualizacao />
       <ClienteNav profile={profile} />
       <main className="max-w-4xl mx-auto px-4 py-6">
         {children}

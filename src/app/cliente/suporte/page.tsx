@@ -1,4 +1,5 @@
 'use client'
+import { clienteDoPortal } from '@/lib/portal'
 
 import { useEffect, useState } from 'react'
 import { createClient } from '@/lib/supabase/client'
@@ -27,7 +28,8 @@ export default function ClienteSuportePage() {
   async function carregar() {
     const { data: { user } } = await supabase.auth.getUser()
     if (!user) return
-    const { data: profile } = await supabase.from('profiles').select('cliente_id').eq('id', user.id).single()
+    const { data: profile } = await supabase.from('profiles').select('cliente_id, role').eq('id', user.id).single()
+    if (profile) profile.cliente_id = clienteDoPortal(profile)
     if (profile?.cliente_id) setClienteId(profile.cliente_id)
 
     const { data } = await supabase.from('faq').select('*').eq('ativo', true).order('ordem')
