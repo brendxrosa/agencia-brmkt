@@ -234,7 +234,7 @@ export default function ClienteDashboardPage() {
         <div className="w-[88px] h-[88px] rounded-full bg-vinho text-white border-4 border-offwhite flex items-center justify-center font-display text-4xl">{iniciais}</div>
         <h1 className="page-title mt-3">Painel {artigo} {nomeCliente.startsWith('Shopping') ? 'Shopping' : nomeCliente.split(' ')[0]}</h1>
         <div className="flex flex-wrap gap-2 my-3">
-          <span className={cn(chip, verde)}>{publicados.length} de {doMes.length} posts do mês publicados</span>
+          {doMes.length > 0 && <span className={cn(chip, verde)}>{publicados.length} de {doMes.length} posts do mês publicados</span>}
           {pendentes.length > 0 && <span className={cn(chip, amarelo)}>{pendentes.length} esperando você</span>}
         </div>
         <p className="max-w-xl text-[15px] text-gray-600 mb-4">Aqui você acompanha cada post, aprova o que precisa e fala com a gente. Tudo num lugar só.</p>

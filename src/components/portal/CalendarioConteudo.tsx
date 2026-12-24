@@ -11,6 +11,7 @@ import { cn } from '@/lib/utils'
 
 export const PRECISA_CLIENTE = ['aguardando_cliente', 'aprovacao_arte']
 const TIPO: Record<string, string> = { feed: 'Feed', carrossel: 'Carrossel', reels: 'Reels', stories: 'Stories', tiktok: 'TikTok' }
+const CURTO: Record<string, string> = { feed: 'Feed', carrossel: 'Carr.', reels: 'Reels', stories: 'Story', tiktok: 'TikTok' }
 const DIAS = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb']
 
 // Status nas palavras da cliente, sem as etapas internas da agência
@@ -99,8 +100,9 @@ export default function CalendarioConteudo({ posts, onSelect }: { posts: any[]; 
                     const st = statusPraCliente(p)
                     return (
                       <button key={p.id} onClick={() => onSelect(p)} title={`${p.titulo} · ${st.texto}`}
-                        className={cn('mt-1 w-full rounded-md px-1 py-0.5 text-left text-[10px] sm:text-[11px] font-medium leading-tight', st.classe)}>
-                        <span className="block truncate">{TIPO[p.tipo] || 'Post'}</span>
+                        className={cn('mt-1 w-full rounded-md px-0 sm:px-1 py-0.5 text-left text-[10px] sm:text-[11px] font-medium leading-tight', st.classe)}>
+                        <span className="hidden sm:block truncate">{TIPO[p.tipo] || 'Post'}</span>
+                        <span className="sm:hidden block text-center text-[9px]">{CURTO[p.tipo] || 'Post'}</span>
                         {ver === 'semana' && <span className="block font-normal line-clamp-3">{p.titulo}</span>}
                       </button>
                     )
