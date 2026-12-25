@@ -33,7 +33,7 @@ Layout novo fiel ao protótipo do Claude Design (arquivos `Main`, `Cliente`, `Es
 - Ana Paula: verde musgo `#5F7040`. Brandbook: `#575852`, `#7E8073`, `#C8C2B7`, `#FFFCF2`; fontes Maleah + Poppins.
 
 ## Banco (Supabase)
-Tabelas principais: `profiles`, `clientes` (nome, cor, status, data_fim_contrato), `posts` (status_interno, status_cliente, tipo, data_publicacao, copy, legenda, link_externo, midias_urls), `tarefas`, `eventos` (status 'pendente' = pedido da cliente), `pagamentos`, `docs`, `duvidas_clientes`, `rotinas_mensais`, `aprovacao_comentarios` (doc_id = id do post).
+Tabelas principais: `profiles`, `clientes` (nome, cor, status, data_fim_contrato), `posts` (status_interno, status_cliente, tipo, data_publicacao, copy, legenda, link_externo, midias_urls), `tarefas`, `eventos` (status 'pendente' = pedido da cliente), `pagamentos`, `docs`, `duvidas_clientes`, `rotinas_mensais`, `aprovacao_comentarios` (doc_id = id do post ou do documento).
 Antes de mexer em esquema, inspecione as tabelas. Não tem migração versionada no repositório: documente cada mudança.
 
 ## Fila do que falta (em ordem; atualizada em 17/12/2026)
@@ -58,8 +58,11 @@ Antes de mexer em esquema, inspecione as tabelas. Não tem migração versionada
 12. **Tarefas:** página feia e pouco útil; integrar com as tarefas da home.
 13. **Equipe:** repaginar, está desorganizada.
 14. **Agenda**: home (reuniões, posts, tarefas) bater com `minha-agenda`. **Integrações**: Google Calendar, Google Drive, avisos (Resend, WhatsApp). Pendência dela: usuários de teste no Google Cloud (erro 403 no OAuth).
-15. **Segurança (importante, fazer separado e com cuidado):** 19 tabelas sem RLS e nenhuma página exige login (o `middleware.ts` deixa tudo passar); dá pra ver dados sem entrar. `/api/criar-usuario` não confere quem chama. Ligar RLS sem política quebra a plataforma: mapear quem acessa o quê e testar por tabela.
-   - Atenção técnica: `@supabase/ssr` é 0.1.0 e `lib/supabase/server.ts` usa `getAll/setAll` (API nova), então o servidor não lê o login pelo cookie. Rotas novas usam `apiFetch` (`lib/api.ts`) mandando o token no cabeçalho.
+15. **Segurança e documentos/aprovações, feito em 25/12 na versão de teste** (aprovado pela Brenda como plano de 6 etapas). Pra virar oficial, nesta ordem e só com o ok dela na prévia:
+   1. rodar `docs/sql/seguranca-1-preparo.sql` (só acrescenta); 2. levar o código pra `main` e esperar publicar; 3. rodar `docs/sql/seguranca-2-trava.sql`; 4. conferir como agência e como cliente; 5. Brenda reconecta o Google Agenda e troca a senha. Emergência: `docs/sql/seguranca-desfazer.sql`.
+   - Depois da trava, tabela nova precisa de RLS + política (usar `privado.eh_agencia()` e `privado.meu_cliente()`), e coluna que a cliente possa mudar entra na lista do gatilho `zz_colunas_da_cliente`.
+   - Rota de API nova: `usuarioDaEquipe` ou `usuarioAdmin` (`lib/servidor.ts`) na primeira linha; no navegador, `apiFetch` (`lib/api.ts`). `@supabase/ssr` é 0.1: cookies com `get/set/remove`.
+   - Documentos: tipos e situações em `lib/docs.ts`, envio de arquivo em `lib/arquivos.ts`, conversa única em `components/Conversa.tsx`, botões da cliente em `components/ResponderAprovacao.tsx`. A tabela `aprovacoes_docs` não é usada.
 
 ## Cuidados
 - Notion: linhas "Exemplo ·" só podem ser apagadas com um sim explícito da Brenda.

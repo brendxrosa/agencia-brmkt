@@ -9,28 +9,42 @@ export default async function CaixaDeEntradaPage() {
   const supabase = createClient()
   const seteDias = new Date(Date.now() - 7 * 86400000).toISOString()
 
-  const [{ data: clientes }, { data: pedidos }, { data: duvidas }, { data: docs }, { data: comentarios }] = await Promise.all([
+  const [{ data: clientes }, { data: pedidos }, { data: duvidas }, { data: docs }, { data: comentarios }, { data: postsAjuste }] = await Promise.all([
     supabase.from('clientes').select('nome').eq('status', 'ativo'),
     supabase.from('eventos').select('id, titulo, data_inicio, tipo, clientes(nome, cor)').eq('status', 'pendente').order('data_inicio'),
     supabase.from('duvidas_clientes').select('id, pergunta, created_at, clientes(nome, cor)').eq('respondida', false).order('created_at', { ascending: false }),
-    supabase.from('docs').select('id, titulo, updated_at, clientes(nome, cor)').eq('status_aprovacao', 'aguardando').order('updated_at', { ascending: false }),
+    supabase.from('docs').select('id, titulo, updated_at, status_aprovacao, clientes(nome, cor)').in('status_aprovacao', ['aguardando', 'reprovado']).order('updated_at', { ascending: false }),
     supabase.from('aprovacao_comentarios').select('id, doc_id, autor_nome, conteudo, created_at')
       .eq('autor_role', 'cliente').gte('created_at', seteDias).order('created_at', { ascending: false }).limit(30),
+    supabase.from('posts').select('id, titulo, data_aprovacao, created_at, clientes(nome, cor)').eq('status_interno', 'alteracao').order('data_aprovacao', { ascending: false }).limit(30),
   ])
 
   const ativos = new Set((clientes || []).map((c: any) => c.nome))
   const so = (arr: any[] | null) => (arr || []).filter((x: any) => !x.clientes?.nome || ativos.has(x.clientes.nome))
 
-  // Comentários das clientes nos posts (últimos 7 dias)
+  // Comentários das clientes em posts e documentos (últimos 7 dias)
   const ids = Array.from(new Set((comentarios || []).map((c: any) => c.doc_id)))
-  const { data: posts } = ids.length
-    ? await supabase.from('posts').select('id, titulo, clientes(nome, cor)').in('id', ids)
-    : { data: [] as any[] }
-  const postPorId = new Map((posts || []).map((p: any) => [p.id, p]))
-  const msgs = (comentarios || []).map((c: any) => ({ ...c, post: postPorId.get(c.doc_id) }))
-    .filter((c: any) => c.post && (!c.post.clientes?.nome || ativos.has(c.post.clientes.nome)))
+  const [{ data: posts }, { data: docsComentados }] = ids.length
+    ? await Promise.all([
+        supabase.from('posts').select('id, titulo, clientes(nome, cor)').in('id', ids),
+        supabase.from('docs').select('id, titulo, clientes(nome, cor)').in('id', ids),
+      ])
+    : [{ data: [] as any[] }, { data: [] as any[] }]
+  const itemPorId = new Map<string, any>([
+    ...(posts || []).map((p: any) => [p.id, { ...p, href: '/dashboard/kanban' }] as [string, any]),
+    ...(docsComentados || []).map((d: any) => [d.id, { ...d, href: '/dashboard/docs?doc=' + d.id }] as [string, any]),
+  ])
+  const msgs = (comentarios || []).map((c: any) => ({ ...c, item: itemPorId.get(c.doc_id) }))
+    .filter((c: any) => c.item && (!c.item.clientes?.nome || ativos.has(c.item.clientes.nome)))
 
-  const total = so(pedidos).length + so(duvidas).length + so(docs).length
+  // Pediu ajuste = é a vez da agência. Aguardando = é a vez da cliente (não conta como pendência sua).
+  const ajustes = [
+    ...so(docs).filter((d: any) => d.status_aprovacao === 'reprovado').map((d: any) => ({ ...d, oQue: 'Documento', em: d.updated_at, href: '/dashboard/docs?doc=' + d.id })),
+    ...so(postsAjuste).map((p: any) => ({ ...p, oQue: 'Post', em: p.data_aprovacao || p.created_at, href: '/dashboard/kanban' })),
+  ]
+  const comCliente = so(docs).filter((d: any) => d.status_aprovacao === 'aguardando')
+
+  const total = so(pedidos).length + so(duvidas).length + ajustes.length
 
   const card = 'bg-[#FBF6EC] rounded-[22px] p-5 lg:p-7'
   const linha = 'flex items-start gap-3 py-3 border-t border-[#E3D3B6] no-underline text-[#2B1218] hover:text-[#5A1A2B]'
@@ -52,6 +66,20 @@ export default async function CaixaDeEntradaPage() {
         <p className="text-[#6B4A52] mt-2 mb-0">
           {total ? `${total} coisa(s) esperando você.` : 'Nada esperando você agora. 🎉'} O que as clientes mandaram aparece aqui.
         </p>
+      </div>
+
+      <div className={card}>
+        {titulo('Pedidos de ajuste', ajustes.length, '/dashboard/docs?situacao=ajuste', 'Documentos')}
+        {ajustes.length === 0 && vazio('Ninguém pediu ajuste. 🎉')}
+        {ajustes.map((a: any) => (
+          <Link key={a.id} href={a.href} className={linha}>
+            {bolinha(a.clientes?.cor)}
+            <div className="min-w-0">
+              <div className="font-medium">{a.titulo}</div>
+              <div className="text-[13px] text-[#6B4A52]">{a.clientes?.nome || '—'} · {a.oQue} · {formatDate(String(a.em).slice(0, 10), 'dd/MM')}</div>
+            </div>
+          </Link>
+        ))}
       </div>
 
       <div className={card}>
@@ -83,10 +111,10 @@ export default async function CaixaDeEntradaPage() {
       </div>
 
       <div className={card}>
-        {titulo('Documentos aguardando a cliente', so(docs).length, '/dashboard/docs', 'Ver documentos')}
-        {so(docs).length === 0 && vazio('Nenhum documento esperando aprovação.')}
-        {so(docs).map((d: any) => (
-          <Link key={d.id} href="/dashboard/docs" className={linha}>
+        {titulo('Documentos com a cliente', 0, '/dashboard/docs?situacao=esperando', 'Ver documentos')}
+        {comCliente.length === 0 && vazio('Nenhum documento esperando aprovação.')}
+        {comCliente.map((d: any) => (
+          <Link key={d.id} href={'/dashboard/docs?doc=' + d.id} className={linha}>
             {bolinha(d.clientes?.cor)}
             <div className="min-w-0">
               <div className="font-medium">{d.titulo}</div>
@@ -97,15 +125,15 @@ export default async function CaixaDeEntradaPage() {
       </div>
 
       <div className={card}>
-        {titulo('Comentários das clientes nos posts', 0, '/dashboard/kanban', 'Abrir Kanban')}
+        {titulo('Comentários das clientes', 0, '/dashboard/kanban', 'Abrir Kanban')}
         <p className="text-[13px] text-[#6B4A52] mt-0">Últimos 7 dias.</p>
         {msgs.length === 0 && vazio('Nenhum comentário novo das clientes.')}
         {msgs.map((c: any) => (
-          <Link key={c.id} href="/dashboard/kanban" className={linha}>
-            {bolinha(c.post.clientes?.cor)}
+          <Link key={c.id} href={c.item.href} className={linha}>
+            {bolinha(c.item.clientes?.cor)}
             <div className="min-w-0">
-              <div className="font-medium">{c.conteudo}</div>
-              <div className="text-[13px] text-[#6B4A52]">{c.autor_nome || c.post.clientes?.nome} em “{c.post.titulo}” · {formatDate(String(c.created_at).slice(0, 10), 'dd/MM')}</div>
+              <div className="font-medium whitespace-pre-line">{c.conteudo || '📎 Enviou um arquivo'}</div>
+              <div className="text-[13px] text-[#6B4A52]">{c.autor_nome || c.item.clientes?.nome} em “{c.item.titulo}” · {formatDate(String(c.created_at).slice(0, 10), 'dd/MM')}</div>
             </div>
           </Link>
         ))}

@@ -62,7 +62,7 @@ export default async function DashboardPage() {
       .in('status', ['pendente', 'atrasado']).order('vencimento'),
     supabase.from('eventos').select('id, titulo, data_inicio, dia_todo, tipo, status')
       .gte('data_inicio', hoje + 'T00:00:00-03:00').lte('data_inicio', daqui7 + 'T23:59:59-03:00').order('data_inicio'),
-    supabase.from('docs').select('id, titulo, status_aprovacao, cliente_id, updated_at, clientes(nome, cor)')
+    supabase.from('docs').select('id, titulo, status_aprovacao, visivel_cliente, cliente_id, updated_at, clientes(nome, cor)')
       .in('status_aprovacao', ['rascunho', 'aguardando', 'reprovado']),
     supabase.from('rotinas_mensais').select('rotina, mes, valor, nf_gerada, nf_enviada, pago'),
     supabase.from('tarefas').select('id, titulo, prazo, status, clientes(nome, cor)').neq('status', 'concluida'),
@@ -102,9 +102,9 @@ export default async function DashboardPage() {
     add({ key: 'w' + p.id, href: '/dashboard/kanban', cor: p.clientes?.cor, titulo: nome(p) + ' · ' + p.titulo, quando: 'Esperando a cliente', area: 'Aprovação', grupo: 'wait' }))
   ;so(docs).forEach((d: any) => {
     const t = (d.clientes?.nome ? d.clientes.nome + ' · ' : '') + d.titulo
-    if (d.status_aprovacao === 'aguardando') add({ key: 'd' + d.id, href: '/dashboard/docs', cor: d.clientes?.cor, titulo: t, quando: dias(d.updated_at) + ' dia(s) esperando aprovação', area: 'Docs', grupo: 'wait' })
-    if (d.status_aprovacao === 'reprovado') add({ key: 'dr' + d.id, href: '/dashboard/docs', cor: d.clientes?.cor, titulo: t, quando: 'Reprovado, precisa de ajuste', area: 'Docs', grupo: 'today' })
-    if (d.status_aprovacao === 'rascunho' && d.cliente_id) add({ key: 'dd' + d.id, href: '/dashboard/docs', cor: d.clientes?.cor, titulo: t, quando: 'Rascunho ainda não enviado', area: 'Docs', grupo: 'week' })
+    if (d.status_aprovacao === 'aguardando') add({ key: 'd' + d.id, href: '/dashboard/docs?doc=' + d.id, cor: d.clientes?.cor, titulo: t, quando: dias(d.updated_at) + ' dia(s) esperando aprovação', area: 'Docs', grupo: 'wait' })
+    if (d.status_aprovacao === 'reprovado') add({ key: 'dr' + d.id, href: '/dashboard/docs?doc=' + d.id, cor: d.clientes?.cor, titulo: t, quando: 'Cliente pediu ajuste', area: 'Docs', grupo: 'today' })
+    if (d.status_aprovacao === 'rascunho' && d.cliente_id && !d.visivel_cliente) add({ key: 'dd' + d.id, href: '/dashboard/docs?doc=' + d.id, cor: d.clientes?.cor, titulo: t, quando: 'Rascunho ainda não enviado', area: 'Docs', grupo: 'week' })
   })
 
   // Dinheiro

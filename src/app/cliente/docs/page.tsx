@@ -4,23 +4,9 @@ import { clienteDoPortal } from '@/lib/portal'
 import { useEffect, useState } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import { cn, formatDate } from '@/lib/utils'
-import { FileText, ExternalLink, BookOpen, CreditCard, FileCheck, ChevronDown, ChevronUp, FolderOpen, Search, X } from 'lucide-react'
-
-const TIPO_CONFIG: Record<string, { label: string; icon: any; cor: string }> = {
-  briefing:    { label: 'Briefing',         icon: BookOpen,  cor: 'bg-blue-100 text-blue-700' },
-  estrategia:  { label: 'Estratégia',       icon: FileText,  cor: 'bg-purple-100 text-purple-700' },
-  curadoria:   { label: 'Curadoria',        icon: FileText,  cor: 'bg-pink-100 text-pink-700' },
-  calendario:  { label: 'Calendário',       icon: FileText,  cor: 'bg-indigo-100 text-indigo-700' },
-  contrato:    { label: 'Contrato',         icon: FileCheck, cor: 'bg-emerald-100 text-emerald-700' },
-  referencia:  { label: 'Referência',       icon: FileText,  cor: 'bg-orange-100 text-orange-700' },
-  nota:        { label: 'Nota',             icon: FileText,  cor: 'bg-gray-100 text-gray-700' },
-  planejamento:{ label: 'Planejamento',     icon: FileText,  cor: 'bg-teal-100 text-teal-700' },
-  relatorio:   { label: 'Relatório',        icon: FileText,  cor: 'bg-yellow-100 text-yellow-700' },
-  outro:       { label: 'Outro',            icon: FileText,  cor: 'bg-rose-100 text-rose-700' },
-  boleto:      { label: 'Boleto',           icon: CreditCard, cor: 'bg-yellow-100 text-yellow-700' },
-  nota_fiscal: { label: 'Nota Fiscal',      icon: FileCheck,  cor: 'bg-green-100 text-green-700' },
-  comprovante: { label: 'Comprovante',      icon: FileCheck,  cor: 'bg-teal-100 text-teal-700' },
-}
+import { TIPOS_FINANCEIROS, tipoDoc } from '@/lib/docs'
+import DocCliente from '@/components/docs/DocCliente'
+import { FileText, ExternalLink, CreditCard, FileCheck, ChevronRight, FolderOpen, Search, X } from 'lucide-react'
 
 export default function ClienteDocsPage() {
   const supabase = createClient()
@@ -28,22 +14,23 @@ export default function ClienteDocsPage() {
   const [pagamentos, setPagamentos] = useState<any[]>([])
   const [clienteInfo, setClienteInfo] = useState<any>(null)
   const [loading, setLoading] = useState(true)
-  const [docAberto, setDocAberto] = useState<string | null>(null)
+  const [docAberto, setDocAberto] = useState<any>(null)
+  const [erro, setErro] = useState('')
   const [aba, setAba] = useState('documentos')
   const [busca, setBusca] = useState('')
 
   async function carregar() {
     const { data: { user } } = await supabase.auth.getUser()
-    if (!user) return
+    if (!user) { setErro('Seu acesso expirou. Entre de novo no portal.'); return setLoading(false) }
 
     const { data: profile } = await supabase
       .from('profiles').select('cliente_id, role').eq('id', user.id).single()
     if (profile) profile.cliente_id = clienteDoPortal(profile)
-    if (!profile?.cliente_id) return
+    if (!profile?.cliente_id) { setErro('Seu acesso ainda não está ligado a uma empresa. Fale com a agência.'); return setLoading(false) }
 
     const [{ data: d }, { data: p }, { data: c }] = await Promise.all([
       supabase.from('docs').select('*')
-        .eq('cliente_id', profile.cliente_id)
+        .eq('cliente_id', profile.cliente_id).eq('visivel_cliente', true).neq('status_aprovacao', 'arquivado')
         .order('updated_at', { ascending: false }),
       supabase.from('pagamentos').select('*')
         .eq('cliente_id', profile.cliente_id)
@@ -59,7 +46,22 @@ export default function ClienteDocsPage() {
 
   useEffect(() => { carregar() }, [])
 
-  const tipoConfig = (tipo: string) => TIPO_CONFIG[tipo] || TIPO_CONFIG.outro
+  const financeiros = docs.filter(d => TIPOS_FINANCEIROS.includes(d.tipo))
+  const comuns = docs.filter(d => !TIPOS_FINANCEIROS.includes(d.tipo))
+  const achados = busca ? comuns.filter(d => d.titulo?.toLowerCase().includes(busca.toLowerCase())) : comuns
+
+  const cartaoDoc = (doc: any) => (
+    <button key={doc.id} onClick={() => setDocAberto(doc)} className="card w-full flex items-center gap-3 text-left hover:shadow-card-hover transition-all">
+      <span className={cn('w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0', tipoDoc(doc.tipo).cor)}><FileText size={17} /></span>
+      <span className="flex-1 min-w-0">
+        <span className="block text-sm font-medium text-gray-800 break-words">{doc.titulo}</span>
+        <span className="block text-[13px] text-gray-600 mt-0.5">{tipoDoc(doc.tipo).label} · {formatDate(doc.updated_at, 'dd/MM/yyyy')}</span>
+        {doc.status_aprovacao === 'aguardando' && <span className="badge text-xs mt-1.5 inline-block bg-orange-100 text-orange-800">Esperando sua aprovação</span>}
+        {doc.status_aprovacao === 'reprovado' && <span className="badge text-xs mt-1.5 inline-block bg-blue-100 text-blue-700">Em ajuste pela agência</span>}
+      </span>
+      <ChevronRight size={18} className="text-gray-400 flex-shrink-0" />
+    </button>
+  )
   const pagosMes = pagamentos.filter(p => p.status === 'pago')
   const pendentes = pagamentos.filter(p => p.status === 'pendente' || p.status === 'atrasado')
 
@@ -67,8 +69,10 @@ export default function ClienteDocsPage() {
     <div className="space-y-5">
       <div>
         <h1 className="page-title">Meus Documentos</h1>
-        <p className="text-gray-500 text-sm mt-1">Contratos, estratégias e comprovantes</p>
+        <p className="text-gray-600 text-sm mt-1">Toque em um documento pra abrir.</p>
       </div>
+
+      {erro && <p className="bg-red-50 border border-red-200 text-red-700 rounded-xl px-4 py-3 text-sm" role="alert">{erro}</p>}
 
       <div className="flex gap-1 bg-creme rounded-xl p-1">
         {[
@@ -118,85 +122,12 @@ export default function ClienteDocsPage() {
               )}
 
               {/* Docs */}
-              {docs.length === 0 ? (
+              {achados.length === 0 ? (
                 <div className="card text-center py-12">
-                  <FileText size={32} className="mx-auto mb-2 text-gray-200" />
-                  <p className="text-gray-500 text-sm">Nenhum documento disponível ainda</p>
-                  <p className="text-gray-400 text-xs mt-1">A agência irá adicionar seus documentos aqui</p>
+                  <FileText size={32} className="mx-auto mb-2 text-gray-300" />
+                  <p className="text-gray-600 text-sm">{busca ? 'Nenhum documento com esse nome.' : 'Nenhum documento por aqui ainda. Quando a agência enviar, aparece nesta tela.'}</p>
                 </div>
-              ) : (
-                <div className="space-y-4">
-                                    <div className="space-y-2">
-                  <h3 className="section-title text-sm">Documentos compartilhados</h3>
-                  {docs.filter(d => !['boleto','nota_fiscal','comprovante'].includes(d.tipo) && (!busca || d.titulo?.toLowerCase().includes(busca.toLowerCase()))).map(doc => {
-                    const config = tipoConfig(doc.tipo)
-                    const Icon = config.icon
-                    const aberto = docAberto === doc.id
-                    return (
-                      <div key={doc.id} className="card">
-                        <button onClick={() => setDocAberto(aberto ? null : doc.id)}
-                          className="w-full flex items-center gap-3 text-left">
-                          <div className={cn('w-9 h-9 rounded-xl flex items-center justify-center flex-shrink-0', config.cor.split(' ')[0])}>
-                            <Icon size={16} className={config.cor.split(' ')[1]} />
-                          </div>
-                          <div className="flex-1 min-w-0">
-                            <p className="text-sm font-medium text-gray-800">{doc.titulo}</p>
-                            <div className="flex items-center gap-2 mt-0.5">
-                              <span className={cn('badge text-xs', config.cor)}>{config.label}</span>
-                              <span className="text-xs text-gray-400">{formatDate(doc.updated_at, "dd/MM/yyyy")}</span>
-                            </div>
-                          </div>
-                          {aberto ? <ChevronUp size={16} className="text-gray-400" /> : <ChevronDown size={16} className="text-gray-400" />}
-                        </button>
-
-                        {aberto && (
-                          <div className="mt-3 pt-3 border-t border-gray-100 space-y-3">
-                            {doc.conteudo && (
-                              <div className="bg-creme rounded-xl p-4 text-sm text-gray-700 whitespace-pre-wrap leading-relaxed max-h-64 overflow-y-auto">
-                                {doc.conteudo}
-                              </div>
-                            )}
-                            {doc.link_arquivo && (
-                              /\.pdf$/i.test(doc.link_arquivo) ? (
-                                <div className="rounded-xl overflow-hidden border border-gray-200">
-                                  <div className="flex items-center justify-between px-3 py-2 bg-creme border-b border-gray-200">
-                                    <span className="text-xs font-medium text-gray-600">📄 PDF</span>
-                                    <a href={doc.link_arquivo} target="_blank" rel="noopener noreferrer"
-                                      className="text-xs text-vinho hover:underline flex items-center gap-1">
-                                      ⬇ Baixar
-                                    </a>
-                                  </div>
-                                  <iframe src={doc.link_arquivo} className="w-full h-64" title={doc.titulo} />
-                                </div>
-                              ) : /\.(png|jpg|jpeg|gif|webp)$/i.test(doc.link_arquivo) ? (
-                                <img src={doc.link_arquivo} alt={doc.titulo}
-                                  className="w-full max-h-64 object-contain rounded-xl border border-gray-200 bg-gray-50" />
-                              ) : (
-                                <a href={doc.link_arquivo} target="_blank" rel="noopener noreferrer"
-                                  className="flex items-center gap-2 text-sm text-vinho hover:underline">
-                                  ⬇ Baixar arquivo
-                                </a>
-                              )
-                            )}
-                            {doc.drive_url && (
-                              <a href={doc.drive_url} target="_blank" rel="noopener noreferrer"
-                                className="flex items-center gap-2 text-sm text-blue-600 hover:underline">
-                                {doc.drive_url.includes('drive.google') || doc.drive_url.includes('docs.google')
-                                  ? '🔗 Abrir no Google Drive'
-                                  : '🔗 Acessar link'}
-                              </a>
-                            )}
-                            {!doc.conteudo && !doc.link_arquivo && !doc.drive_url && (
-                              <p className="text-xs text-gray-400 text-center py-2">Nenhum arquivo ou conteúdo disponível ainda.</p>
-                            )}
-                          </div>
-                        )}
-                      </div>
-                    )
-                  })}
-                </div>
-                </div>
-              )}
+              ) : <div className="space-y-2">{achados.map(cartaoDoc)}</div>}
             </div>
           )}
 
@@ -252,51 +183,14 @@ export default function ClienteDocsPage() {
                 </div>
               )}
 
-              {/* Docs do tipo financeiro na aba Financeiro */}
-              {docs.filter(d => ['boleto','nota_fiscal','comprovante'].includes(d.tipo)).length > 0 && (
+              {/* Boleto, nota e comprovante */}
+              {financeiros.length > 0 && (
                 <div className="space-y-2">
-                  <h3 className="section-title text-sm">Documentos financeiros</h3>
-                  {docs.filter(d => ['boleto','nota_fiscal','comprovante'].includes(d.tipo)).map(doc => {
-                    const config = tipoConfig(doc.tipo)
-                    const Icon = config.icon
-                    const aberto = docAberto === doc.id
-                    return (
-                      <div key={doc.id} className="card">
-                        <button onClick={() => setDocAberto(aberto ? null : doc.id)}
-                          className="w-full flex items-center gap-3 text-left">
-                          <div className={cn('w-9 h-9 rounded-xl flex items-center justify-center flex-shrink-0', config.cor.split(' ')[0])}>
-                            <Icon size={16} className={config.cor.split(' ')[1]} />
-                          </div>
-                          <div className="flex-1 min-w-0">
-                            <p className="text-sm font-medium text-gray-800">{doc.titulo}</p>
-                            <div className="flex items-center gap-2 mt-0.5">
-                              <span className={cn('badge text-xs', config.cor)}>{config.label}</span>
-                              <span className="text-xs text-gray-400">{formatDate(doc.updated_at, "dd/MM/yyyy")}</span>
-                            </div>
-                          </div>
-                          {aberto ? <ChevronUp size={16} className="text-gray-400" /> : <ChevronDown size={16} className="text-gray-400" />}
-                        </button>
-                        {aberto && (
-                          <div className="mt-3 pt-3 border-t border-gray-100 space-y-3">
-                            {doc.conteudo && <div className="bg-creme rounded-xl p-4 text-sm text-gray-700 whitespace-pre-wrap">{doc.conteudo}</div>}
-                            {doc.link_arquivo && (/\.pdf$/i.test(doc.link_arquivo) ? (
-                              <div className="rounded-xl overflow-hidden border border-gray-200">
-                                <div className="flex items-center justify-between px-3 py-2 bg-creme border-b border-gray-200">
-                                  <span className="text-xs font-medium">📄 PDF</span>
-                                  <a href={doc.link_arquivo} target="_blank" rel="noopener noreferrer" className="text-xs text-vinho hover:underline">⬇ Baixar</a>
-                                </div>
-                                <iframe src={doc.link_arquivo} className="w-full h-52" title={doc.titulo} />
-                              </div>
-                            ) : <a href={doc.link_arquivo} target="_blank" rel="noopener noreferrer" className="flex items-center gap-2 text-sm text-vinho hover:underline">⬇ Baixar arquivo</a>)}
-                            {doc.drive_url && <a href={doc.drive_url} target="_blank" rel="noopener noreferrer" className="flex items-center gap-2 text-sm text-blue-600 hover:underline">{doc.drive_url.includes('drive.google') ? '🔗 Abrir no Drive' : '🔗 Acessar link'}</a>}
-                          </div>
-                        )}
-                      </div>
-                    )
-                  })}
+                  <h3 className="section-title text-sm">Boletos, notas e comprovantes</h3>
+                  {financeiros.map(cartaoDoc)}
                 </div>
               )}
-              {pagamentos.length === 0 && docs.filter(d => ['boleto','nota_fiscal','comprovante'].includes(d.tipo)).length === 0 && (
+              {pagamentos.length === 0 && financeiros.length === 0 && (
                 <div className="card text-center py-12">
                   <CreditCard size={32} className="mx-auto mb-2 text-gray-200" />
                   <p className="text-gray-500 text-sm">Nenhum registro financeiro ainda</p>
@@ -306,6 +200,7 @@ export default function ClienteDocsPage() {
           )}
         </>
       )}
+      {docAberto && <DocCliente doc={docAberto} onClose={() => setDocAberto(null)} onRespondido={() => { setDocAberto(null); carregar() }} />}
     </div>
   )
 }

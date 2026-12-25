@@ -250,7 +250,7 @@ export default function ClienteDashboardPage() {
             <p className={sub}>Aprovações e pendências. Toque pra resolver.</p>
             {emAberto.filter(atrasado).map(p => pendencia('pg' + p.id, 'Pagamento em atraso', `${p.mes_referencia || ''} · ${formatCurrency(p.valor)} · venceu ${formatDate(p.vencimento, 'dd/MM')}`, 'Atrasado', '#financeiro', 'bg-[#F8D7D3] text-[#8A1F1F]'))}
             {pendentes.map(p => pendencia(p.id, p.titulo, (p.status_interno === 'aprovacao_arte' ? 'Aprovar a arte final' : 'Aprovar o texto') + (p.data_publicacao ? (String(p.data_publicacao).slice(0, 10) < hojeISO ? ' · estava previsto pra ' : ' · sai ') + formatDate(String(p.data_publicacao).slice(0, 10), 'dd/MM') : ''), 'Aprovar', () => setPostAberto(p)))}
-            {docsPendentes.map(d => pendencia(d.id, d.titulo, 'Documento pra ler e aprovar', 'Aprovar', '/cliente/aprovacoes'))}
+            {docsPendentes.map(d => pendencia(d.id, d.titulo, 'Documento pra ler e aprovar', 'Aprovar', '/cliente/aprovacoes?item=' + d.id))}
             {briefingsPendentes.map(b => pendencia(b.id, b.nome, 'Formulário rápido', 'Responder', '/cliente/briefings', 'bg-creme text-vinho-dark'))}
             {mensagens.length > 0 && pendencia('msg', `${mensagens.length} mensagem(ns) nova(s)`, 'Da equipe BR MKT', 'Ler', '/cliente/mensagens', 'bg-rosa-pale text-vinho')}
             {[...tarefasAbertas, ...(verFeitos ? tarefasFeitas : [])].map(t => {

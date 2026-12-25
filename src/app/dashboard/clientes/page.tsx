@@ -119,19 +119,20 @@ async function salvar(f: any) {
   async function enviarEstrategia() {
     if (!formDoc.titulo || !clienteEstrategia) return alert('Título é obrigatório!')
     setEnviandoDoc(true)
-    await supabase.from('aprovacoes_docs').insert({
+    const { error } = await supabase.from('docs').insert({
       cliente_id: clienteEstrategia.id,
       titulo: formDoc.titulo,
-      descricao: formDoc.descricao,
-      conteudo: formDoc.conteudo,
-      link_arquivo: formDoc.link_arquivo || null,
-      status: 'pendente',
-      criado_por: userId,
+      tipo: 'estrategia',
+      conteudo: [formDoc.descricao, formDoc.conteudo].filter(Boolean).join('\n\n'),
+      drive_url: formDoc.link_arquivo.trim() || null,
+      status_aprovacao: 'aguardando',
+      visivel_cliente: true,
     })
+    setEnviandoDoc(false)
+    if (error) return alert('Não consegui enviar: ' + error.message)
     setModalEstrategia(false)
     setFormDoc({ titulo: '', descricao: '', conteudo: '', link_arquivo: '' })
-    setEnviandoDoc(false)
-    alert(`Estratégia enviada para ${clienteEstrategia.nome}!`)
+    alert(`Pronto! A estratégia já está nas aprovações de ${clienteEstrategia.nome}!`)
   }
 
   const filtrados = clientes.filter(c => {

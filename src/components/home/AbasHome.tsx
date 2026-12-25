@@ -11,11 +11,11 @@ type Props = {
 }
 
 const MODELOS = [
-  { t: 'Fatura', href: '/dashboard/docs' },
-  { t: 'Recibo', href: '/dashboard/docs' },
+  { t: 'Fatura', href: '/dashboard/docs?novo=boleto' },
+  { t: 'Recibo', href: '/dashboard/docs?novo=comprovante' },
   { t: 'Nota fiscal (NIBS)', href: '/dashboard/financeiro' },
   { t: 'Cobrança amigável', href: '/dashboard/docs' },
-  { t: 'Envio de documentos', href: '/dashboard/docs' },
+  { t: 'Envio de documentos', href: '/dashboard/docs?novo=estrategia' },
   { t: 'E-mails', href: '/dashboard/clientes' },
 ]
 

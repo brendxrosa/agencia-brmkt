@@ -55,11 +55,11 @@ export default function NotificacoesSino() {
       { data: docs },
     ] = await Promise.all([
       supabase.from('mensagens').select('*, clientes(nome)').eq('lida', false).neq('autor_role', 'admin').order('created_at', { ascending: false }).limit(5),
-      supabase.from('posts').select('*, clientes(nome)').eq('status_interno', 'aguardando_cliente').order('created_at', { ascending: false }).limit(5),
+      supabase.from('posts').select('*, clientes(nome)').eq('status_interno', 'alteracao').order('created_at', { ascending: false }).limit(5),
       supabase.from('pagamentos').select('*, clientes(nome)').eq('status', 'atrasado').limit(5),
       supabase.from('eventos').select('*, clientes(nome)').eq('status', 'pendente').limit(5),
       supabase.from('clientes').select('id, nome, data_fim_contrato').eq('status', 'ativo'),
-      supabase.from('docs').select('*, clientes(nome)').eq('status_aprovacao', 'aguardando').limit(5),
+      supabase.from('docs').select('*, clientes(nome)').eq('status_aprovacao', 'reprovado').limit(5),
     ])
 
     const lista: Notificacao[] = []
@@ -82,17 +82,17 @@ export default function NotificacoesSino() {
     })
 
     ;(posts || []).forEach(p => lista.push({
-      id: `post-${p.id}`, tipo: 'aprovacao',
-      titulo: 'Post aguardando aprovação',
+      id: `post-ajuste-${p.id}-${p.data_aprovacao}`, tipo: 'aprovacao',
+      titulo: 'Cliente pediu ajuste no post',
       descricao: `${p.titulo} — ${p.clientes?.nome}`,
       href: '/dashboard/kanban', data: p.created_at,
     }))
 
     ;(docs || []).forEach(d => lista.push({
-      id: `doc-${d.id}`, tipo: 'aprovacao',
-      titulo: 'Documento aguardando aprovação',
+      id: `doc-ajuste-${d.id}-${d.data_aprovacao}`, tipo: 'aprovacao',
+      titulo: 'Cliente pediu ajuste no documento',
       descricao: `${d.titulo} — ${d.clientes?.nome}`,
-      href: '/dashboard/docs', data: d.updated_at,
+      href: '/dashboard/docs?doc=' + d.id, data: d.updated_at,
     }))
 
     ;(pagamentos || []).forEach(p => lista.push({

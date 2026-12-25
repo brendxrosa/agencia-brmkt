@@ -88,3 +88,6 @@ revoke all on public.agendamentos from anon, authenticated;
 - `codigo`: vai no link de acompanhamento da pessoa. `agenda_conferida`: false quando o Google estava desconectado na hora do pedido.
 
 Em 22/12/2026 o portfólio de modelo saiu da plataforma. A tabela `agendamentos` ficou sem uso, guardada até a Brenda decidir se apaga.
+
+## Proteção do banco (preparada em 25/12/2026, ainda NÃO aplicada)
+Arquivos em `docs/sql/`: `seguranca-1-preparo.sql`, `seguranca-2-trava.sql` e `seguranca-desfazer.sql`. Anotar aqui a data quando cada um rodar.

@@ -181,7 +181,7 @@ export default function PaginaDaCliente() {
             {pedidos.map(e => <Link key={e.id} href="/dashboard/minha-agenda" className={linha}>{conteudo(e.titulo, 'Pedido pra ' + quando(e), 'Responder', amarelo)}</Link>)}
             {d.duvidas.map(q => <Link key={q.id} href="/dashboard/duvidas" className={linha}>{conteudo(q.pergunta, 'Dúvida enviada pelo portal', 'Responder', amarelo)}</Link>)}
             {esperandoNoPrazo.map(p => linhaPost(p, autonomia ? 'Finalizar' : 'Com a cliente', neutro))}
-            {docsEsperando.map(x => <Link key={x.id} href="/dashboard/docs" className={linha}>{conteudo(x.titulo, 'Documento esperando aprovação', 'Com a cliente', neutro)}</Link>)}
+            {docsEsperando.map(x => <Link key={x.id} href={'/dashboard/docs?doc=' + x.id} className={linha}>{conteudo(x.titulo, 'Documento esperando aprovação', 'Com a cliente', neutro)}</Link>)}
             {nadaPegando && <p className={cn('rounded-xl px-4 py-3 text-sm', verde)}>Tudo em dia por aqui. 🎉</p>}
           </section>
 
@@ -249,9 +249,8 @@ export default function PaginaDaCliente() {
             <h2 className="section-title mb-3">Documentos</h2>
             {d.docs.length === 0 && vazio('Nenhum documento ainda.')}
             {d.docs.slice(0, 6).map(x => {
-              const url = x.link_arquivo || x.drive_url
-              const miolo = <><span className="min-w-0"><span className="block text-sm font-medium">{x.titulo}</span><span className="block text-[13px] text-gray-600 first-letter:uppercase">{x.tipo} · {formatDate(String(x.updated_at).slice(0, 10), 'dd/MM')}</span></span>{url && <ExternalLink size={14} className="flex-shrink-0" />}</>
-              return url ? <a key={x.id} href={url} target="_blank" rel="noopener noreferrer" className={linha}>{miolo}</a> : <Link key={x.id} href="/dashboard/docs" className={linha}>{miolo}</Link>
+              const miolo = <><span className="min-w-0"><span className="block text-sm font-medium">{x.titulo}</span><span className="block text-[13px] text-gray-600 first-letter:uppercase">{x.tipo} · {formatDate(String(x.updated_at).slice(0, 10), 'dd/MM')}</span></span></>
+              return <Link key={x.id} href={'/dashboard/docs?doc=' + x.id} className={linha}>{miolo}</Link>
             })}
             <Link href="/dashboard/docs" className="text-sm text-vinho inline-block mt-2">Todos os documentos →</Link>
           </section>

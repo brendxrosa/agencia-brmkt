@@ -51,6 +51,7 @@ create table if not exists public.integracao_google (
 );
 alter table public.integracao_google enable row level security; -- sem política: só o servidor acessa
 revoke all on public.integracao_google from anon, authenticated;
+grant select, insert, update, delete on public.integracao_google to service_role;
 
 -- Documento interno da agência (sem cliente) hoje é recusado pelo banco e se perde.
 alter table public.docs alter column cliente_id drop not null;
