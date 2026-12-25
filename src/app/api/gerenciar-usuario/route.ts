@@ -1,16 +1,13 @@
 import { NextResponse } from 'next/server'
-import { createClient } from '@supabase/supabase-js'
+import { supabaseAdmin as admin, usuarioAdmin } from '@/lib/servidor'
 
 export async function POST(request: Request) {
+  if (!await usuarioAdmin(request)) return NextResponse.json({ error: 'Não autorizado' }, { status: 401 })
   try {
     const body = await request.json()
     const { action, userId, senha } = body
 
-    const supabaseAdmin = createClient(
-      process.env.NEXT_PUBLIC_SUPABASE_URL!,
-      process.env.SUPABASE_SERVICE_ROLE_KEY!,
-      { auth: { autoRefreshToken: false, persistSession: false } }
-    )
+    const supabaseAdmin = admin()
 
     if (action === 'resetar_senha') {
       if (!senha || senha.length < 6) {

@@ -23,8 +23,8 @@ export default function PedirHorario({ clienteId, userId, onEnviado }: { cliente
     if (inicio.getTime() < Date.now()) return setErro('Esse horário já passou. Escolha outro.')
     if (new Date(data + 'T12:00:00').getDay() === 0) return setErro('Domingo a gente não atende. Escolha outro dia.')
     setEnviando(true)
-    const { data: bloqueado } = await supabase.from('dias_bloqueados').select('data').eq('data', data).limit(1)
-    if (bloqueado?.length) { setEnviando(false); return setErro('Esse dia não está disponível. Escolha outro.') }
+    const { data: ocupada } = await supabase.rpc('agenda_ocupada', { de: data, ate: data })
+    if ((ocupada || []).some((o: any) => o.bloqueado)) { setEnviando(false); return setErro('Esse dia não está disponível. Escolha outro.') }
     const nome = tipo === 'reuniao' ? 'Reunião' : 'Captação'
     const { error } = await supabase.from('eventos').insert({
       titulo: nome, tipo, cliente_id: clienteId, descricao: obs.trim() || null,

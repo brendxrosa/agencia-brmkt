@@ -1,74 +1,13 @@
 import { NextResponse } from 'next/server'
-import { createClient } from '@supabase/supabase-js'
-
-async function refreshAccessToken(refreshToken: string) {
-  const res = await fetch('https://oauth2.googleapis.com/token', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({
-      refresh_token: refreshToken,
-      client_id: process.env.GOOGLE_CLIENT_ID!,
-      client_secret: process.env.GOOGLE_CLIENT_SECRET!,
-      grant_type: 'refresh_token',
-    }),
-  })
-  return res.json()
-}
+import { supabaseAdmin as admin, usuarioDaEquipe } from '@/lib/servidor'
+import { chaveValida } from '@/lib/google'
 
 export async function POST(request: Request) {
+  if (!await usuarioDaEquipe(request)) return NextResponse.json({ error: 'Não autorizado' }, { status: 401 })
   try {
-    const supabaseAdmin = createClient(
-      process.env.NEXT_PUBLIC_SUPABASE_URL!,
-      process.env.SUPABASE_SERVICE_ROLE_KEY!,
-      { auth: { autoRefreshToken: false, persistSession: false } }
-    )
-
-    // Pega token direto pelo service role — sem depender de sessão
-    const authHeader = request.headers.get('authorization')
-    let userId = ''
-
-    // Tenta pegar pelo JWT do Supabase
-    if (authHeader) {
-      const token = authHeader.replace('Bearer ', '')
-      const { data } = await supabaseAdmin.auth.getUser(token)
-      userId = data.user?.id || ''
-    }
-
-    // Se não tem userId, pega o admin
-    let profile: any = null
-    if (userId) {
-      const { data } = await supabaseAdmin.from('profiles')
-        .select('google_access_token, google_refresh_token, google_token_expiry')
-        .eq('id', userId).single()
-      profile = data
-    } else {
-      const { data } = await supabaseAdmin.from('profiles')
-        .select('google_access_token, google_refresh_token, google_token_expiry')
-        .eq('role', 'admin')
-        .not('google_access_token', 'is', null)
-        .single()
-      profile = data
-    }
-
-    if (!profile?.google_access_token) {
-      return NextResponse.json({ error: 'Google Calendar não conectado' }, { status: 400 })
-    }
-
-    let accessToken = profile.google_access_token
-
-    // Renova token só se tiver expirado E tiver refresh token
-    if (profile.google_token_expiry && profile.google_refresh_token) {
-      if (new Date(profile.google_token_expiry) < new Date()) {
-        const novos = await refreshAccessToken(profile.google_refresh_token)
-        if (novos.access_token) {
-          accessToken = novos.access_token
-          await supabaseAdmin.from('profiles').update({
-            google_access_token: novos.access_token,
-            google_token_expiry: new Date(Date.now() + novos.expires_in * 1000).toISOString()
-          }).eq('role', 'admin')
-        }
-      }
-    }
+    const supabaseAdmin = admin()
+    const accessToken = await chaveValida()
+    if (!accessToken) return NextResponse.json({ error: 'Google Agenda não conectada' }, { status: 400 })
 
     const body = await request.json()
     const { action, evento } = body
@@ -107,7 +46,7 @@ export async function POST(request: Request) {
 
     if (action === 'deletar') {
       if (evento.google_event_id) {
-        await fetch(`https://www.googleapis.com/calendar/v3/calendars/primary/events/${evento.google_event_id}`, {
+        await fetch(`https://www.googleapis.com/calendar/v3/calendars/primary/events/${encodeURIComponent(evento.google_event_id)}`, {
           method: 'DELETE',
           headers: { Authorization: `Bearer ${accessToken}` },
         })
@@ -121,6 +60,7 @@ export async function POST(request: Request) {
         { headers: { Authorization: `Bearer ${accessToken}` } }
       )
       const data = await res.json()
+      if (!res.ok) return NextResponse.json({ error: data.error?.message || 'O Google recusou o acesso' }, { status: 400 })
       return NextResponse.json({ eventos: data.items || [], total: data.items?.length || 0 })
     }
 

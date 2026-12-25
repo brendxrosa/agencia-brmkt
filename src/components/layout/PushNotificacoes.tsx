@@ -1,4 +1,5 @@
 'use client'
+import { apiFetch } from '@/lib/api'
 
 import { useEffect, useState } from 'react'
 import { Bell, BellOff } from 'lucide-react'
@@ -44,7 +45,7 @@ export default function PushNotificacoes() {
       })
 
       // Salva no servidor
-      await fetch('/api/push/subscribe', {
+      await apiFetch('/api/push/subscribe', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ subscription: sub })

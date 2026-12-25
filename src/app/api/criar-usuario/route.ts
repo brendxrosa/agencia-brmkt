@@ -1,7 +1,8 @@
-import { createClient } from '@supabase/supabase-js'
+import { supabaseAdmin as admin, usuarioAdmin } from '@/lib/servidor'
 import { NextResponse } from 'next/server'
 
 export async function POST(request: Request) {
+  if (!await usuarioAdmin(request)) return NextResponse.json({ error: 'Não autorizado' }, { status: 401 })
   try {
     const body = await request.json()
     const { email, senha, nome, role, cargo, modulos, cliente_id } = body
@@ -9,13 +10,12 @@ export async function POST(request: Request) {
     if (!email || !senha || !nome || !role) {
       return NextResponse.json({ error: 'Campos obrigatórios faltando' }, { status: 400 })
     }
+    if (role === 'cliente' && !cliente_id) {
+      return NextResponse.json({ error: 'Escolha de qual cliente é esse acesso' }, { status: 400 })
+    }
 
     // Usa a service role key — só disponível no servidor
-    const supabaseAdmin = createClient(
-      process.env.NEXT_PUBLIC_SUPABASE_URL!,
-      process.env.SUPABASE_SERVICE_ROLE_KEY!,
-      { auth: { autoRefreshToken: false, persistSession: false } }
-    )
+    const supabaseAdmin = admin()
 
     // Cria o usuário no Auth
     const { data: authData, error: authError } = await supabaseAdmin.auth.admin.createUser({
@@ -34,7 +34,10 @@ export async function POST(request: Request) {
       id: userId, email, nome, role,
       ...(cliente_id ? { cliente_id } : {})
     })
-    if (profileError) throw profileError
+    if (profileError) {
+      await supabaseAdmin.auth.admin.deleteUser(userId) // não deixa um login pela metade
+      throw profileError
+    }
 
     // Se for equipe, cria registro na tabela equipe
     if (role === 'equipe' || role === 'admin') {

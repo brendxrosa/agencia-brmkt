@@ -81,13 +81,9 @@ export default function ClienteAgendaPage() {
     const inicio = format(startOfMonth(mes), 'yyyy-MM-dd')
     const fim = format(endOfMonth(mes), 'yyyy-MM-dd')
 
-    const [{ data: eventos }, { data: bloqueados }, { data: solicitacoes }] = await Promise.all([
-      // Todos eventos confirmados (mostra como ocupado sem detalhes)
-      supabase.from('eventos').select('id, data_inicio, data_fim, dia_todo, status')
-        .gte('data_inicio', inicio).lte('data_inicio', fim + 'T23:59:59')
-        .eq('status', 'confirmado'),
-      // Dias bloqueados pelo admin
-      supabase.from('dias_bloqueados').select('data, motivo').gte('data', inicio).lte('data', fim),
+    const [{ data: ocupada }, { data: solicitacoes }] = await Promise.all([
+      // Só os horários ocupados e os dias bloqueados, sem dizer com quem nem por quê
+      supabase.rpc('agenda_ocupada', { de: inicio, ate: fim }),
       // Solicitações do próprio cliente
       supabase.from('eventos').select('*')
         .eq('cliente_id', profile.cliente_id)
@@ -95,8 +91,8 @@ export default function ClienteAgendaPage() {
         .gte('data_inicio', inicio).lte('data_inicio', fim + 'T23:59:59')
     ])
 
-    setEventosOcupados(eventos || [])
-    setDiasBloqueados((bloqueados || []).map((b: any) => b.data))
+    setEventosOcupados((ocupada || []).filter((e: any) => !e.bloqueado))
+    setDiasBloqueados((ocupada || []).filter((e: any) => e.bloqueado).map((e: any) => new Date(e.data_inicio).toLocaleDateString('en-CA', { timeZone: 'America/Bahia' })))
     setMinhasSolicitacoes(solicitacoes || [])
     setLoading(false)
   }

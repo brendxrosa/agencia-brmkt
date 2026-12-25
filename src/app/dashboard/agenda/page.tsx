@@ -1,4 +1,5 @@
 'use client'
+import { apiFetch } from '@/lib/api'
 
 import { useEffect, useState, Suspense } from 'react'
 import { createClient } from '@/lib/supabase/client'
@@ -139,7 +140,7 @@ function AgendaContent() {
       supabase.from('eventos').select('*, clientes(nome, cor)')
         .gte('data_inicio', inicio).lte('data_inicio', fim + 'T23:59:59').order('data_inicio'),
       supabase.from('clientes').select('id, nome, cor').eq('status', 'ativo').order('nome'),
-      fetch('/api/google-status').then(r => r.json()).catch(() => ({ conectado: false })),
+      apiFetch('/api/google-status').then(r => r.json()).catch(() => ({ conectado: false })),
       supabase.from('dias_bloqueados').select('*').gte('data', inicio).lte('data', fim)
     ])
 
@@ -197,7 +198,7 @@ function AgendaContent() {
     }).select().single()
 
     if (googleConectado && novoEvento) {
-      await fetch('/api/google-calendar', {
+      await apiFetch('/api/google-calendar', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ action: 'criar', evento: novoEvento })
@@ -258,7 +259,7 @@ function AgendaContent() {
       const eventosSemSync = eventos.filter(e => !e.google_event_id)
       let count = 0
       for (const evento of eventosSemSync) {
-        const res = await fetch('/api/google-calendar', {
+        const res = await apiFetch('/api/google-calendar', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ action: 'criar', evento })
@@ -279,7 +280,7 @@ function AgendaContent() {
 
   async function enviarParaGoogle(evento: any) {
     setSincronizando(true)
-    const res = await fetch('/api/google-calendar', {
+    const res = await apiFetch('/api/google-calendar', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ action: 'criar', evento })
@@ -302,7 +303,7 @@ function AgendaContent() {
     if (!confirm('Excluir este evento?')) return
     const evento = eventos.find(e => e.id === id)
     if (evento?.google_event_id && googleConectado) {
-      await fetch('/api/google-calendar', {
+      await apiFetch('/api/google-calendar', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ action: 'deletar', evento })

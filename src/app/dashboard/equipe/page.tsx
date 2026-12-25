@@ -1,4 +1,5 @@
 'use client'
+import { apiFetch } from '@/lib/api'
 
 import { useEffect, useState, useRef } from 'react'
 import { createClient } from '@/lib/supabase/client'
@@ -74,7 +75,7 @@ export default function EquipePage() {
   useEffect(() => { carregar() }, [])
 
   async function chamarAPI(body: any) {
-    const res = await fetch('/api/gerenciar-usuario', {
+    const res = await apiFetch('/api/gerenciar-usuario', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body)
@@ -165,7 +166,7 @@ export default function EquipePage() {
     setCriando(true)
     setErro('')
     try {
-      const res = await fetch('/api/criar-usuario', {
+      const res = await apiFetch('/api/criar-usuario', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email: form.email, senha: form.senha, nome: form.nome, role: form.role, cargo: form.cargo, modulos: form.modulos })
@@ -185,7 +186,7 @@ export default function EquipePage() {
     setCriando(true)
     setErro('')
     try {
-      const res = await fetch('/api/criar-usuario', {
+      const res = await apiFetch('/api/criar-usuario', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

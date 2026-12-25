@@ -1,17 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { createClient } from '@/lib/supabase/server'
+import { usuarioDaEquipe } from '@/lib/servidor'
 
 export const maxDuration = 60
 
 export async function POST(req: NextRequest) {
-  // Só usuários logados podem usar a chave da Anthropic
-  const supabase = createClient()
-  let { data: { user } } = await supabase.auth.getUser()
-  if (!user) {
-    const token = (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '')
-    if (token) user = (await supabase.auth.getUser(token)).data.user
-  }
-  if (!user) return NextResponse.json({ error: 'Não autorizado' }, { status: 401 })
+  // Só a agência usa a chave da Anthropic
+  if (!await usuarioDaEquipe(req)) return NextResponse.json({ error: 'Não autorizado' }, { status: 401 })
 
   try {
     const body = await req.json()

@@ -1,4 +1,5 @@
 'use client'
+import { apiFetch } from '@/lib/api'
 
 import { useEffect, useState } from 'react'
 import { createClient } from '@/lib/supabase/client'
@@ -50,7 +51,7 @@ export default function MinhaAgendaPage() {
     setEventos(lista)
     const gids = new Set((data || []).map((e: any) => e.google_event_id).filter(Boolean))
     try {
-      const r = await fetch('/api/google-calendar', {
+      const r = await apiFetch('/api/google-calendar', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ action: 'listar' }),
       })
