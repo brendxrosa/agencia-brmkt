@@ -8,12 +8,16 @@ import { ehLink, enviarArquivo, nomeDoArquivo } from '@/lib/arquivos'
 import { PEDIU_AJUSTE, SITUACOES, SituacaoDoc, TIPOS_DOC, TIPOS_FINANCEIROS, situacaoDoc, tipoDoc } from '@/lib/docs'
 import Modal from '@/components/ui/Modal'
 import Conversa, { quemSou } from '@/components/Conversa'
+import AssinarAgencia from '@/components/docs/AssinarAgencia'
 import VerArquivo from '@/components/docs/VerArquivo'
 import { Plus, Search, FileText, Upload, Send, CheckCircle, MessageCircle, Paperclip, Pencil, X } from 'lucide-react'
 
-const ABAS: SituacaoDoc[] = ['ajuste', 'esperando', 'aprovado', 'ver', 'rascunho', 'arquivado']
-type Destino = 'aprovar' | 'ver' | 'agencia' | 'manter'
-const VAZIO = { cliente_id: '', titulo: '', tipo: 'estrategia', conteudo: '', drive_url: '', link_arquivo: '', recado: '' }
+const ABAS: SituacaoDoc[] = ['ajuste', 'assinar', 'esperando', 'aprovado', 'ver', 'rascunho', 'arquivado']
+type Destino = 'aprovar' | 'assinar' | 'ver' | 'agencia' | 'manter'
+const VAZIO = { cliente_id: '', titulo: '', tipo: 'estrategia', conteudo: '', drive_url: '', link_arquivo: '', link_assinatura: '', recado: '' }
+
+// Mandar de novo pra assinar zera as assinaturas da versão anterior.
+const SEM_ASSINATURA = { assinado_cliente_em: null, assinado_cliente_url: null, assinado_agencia_em: null, arquivo_assinado: null }
 
 export default function DocsPage() {
   return <Suspense><Documentos /></Suspense>
@@ -45,7 +49,7 @@ function Documentos() {
 
   async function carregar() {
     const [{ data: d, error }, { data: c }] = await Promise.all([
-      supabase.from('docs').select('*, clientes(nome, cor, telefone, status)').order('updated_at', { ascending: false }),
+      supabase.from('docs').select('*, clientes(nome, cor, telefone, status, drive_url)').order('updated_at', { ascending: false }),
       supabase.from('clientes').select('id, nome, cor').eq('status', 'ativo').order('nome'),
     ])
     if (error) setErro('Não consegui carregar os documentos. Atualize a página.')
@@ -76,13 +80,13 @@ function Documentos() {
   function abrirNovo(tipo = 'estrategia') {
     const t = TIPOS_DOC[tipo] ? tipo : 'outro'
     setForm({ ...VAZIO, tipo: t, cliente_id: filtroCliente })
-    setDestino(TIPOS_FINANCEIROS.includes(t) ? 'ver' : 'aprovar')
+    setDestino(TIPOS_FINANCEIROS.includes(t) ? 'ver' : t === 'contrato' ? 'assinar' : 'aprovar')
     setArquivo(null); setErroForm(''); setEditando({})
   }
   function abrirEditar(doc: any) {
-    setForm({ cliente_id: doc.cliente_id || '', titulo: doc.titulo || '', tipo: doc.tipo || 'outro', conteudo: doc.conteudo || '', drive_url: doc.drive_url || '', link_arquivo: doc.link_arquivo || '', recado: '' })
+    setForm({ cliente_id: doc.cliente_id || '', titulo: doc.titulo || '', tipo: doc.tipo || 'outro', conteudo: doc.conteudo || '', drive_url: doc.drive_url || '', link_arquivo: doc.link_arquivo || '', link_assinatura: doc.link_assinatura || '', recado: '' })
     const s = situacaoDoc(doc)
-    setDestino(s === 'ajuste' || s === 'esperando' ? 'aprovar' : s === 'ver' ? 'ver' : s === 'rascunho' ? 'agencia' : 'manter')
+    setDestino(s === 'assinar' ? 'manter' : s === 'ajuste' || s === 'esperando' ? (doc.pede_assinatura ? 'assinar' : 'aprovar') : s === 'ver' ? 'ver' : s === 'rascunho' ? 'agencia' : 'manter')
     setArquivo(null); setErroForm(''); setAbertoId(null); setEditando(doc)
   }
   const fecharForm = () => {
@@ -94,15 +98,20 @@ function Documentos() {
   async function salvar() {
     const titulo = form.titulo.trim() || (arquivo ? arquivo.name.replace(/\.[^.]+$/, '') : '')
     if (!titulo) return setErroForm('Dê um título pro documento.')
-    if (!form.cliente_id && (destino === 'aprovar' || destino === 'ver')) return setErroForm('Escolha a cliente que vai receber.')
+    if (!form.cliente_id && ['aprovar', 'assinar', 'ver'].includes(destino)) return setErroForm('Escolha a cliente que vai receber.')
     if (form.drive_url.trim() && !ehLink(form.drive_url)) return setErroForm('O link precisa começar com https://')
     if (destino === 'aprovar' && !arquivo && !form.link_arquivo && !form.drive_url.trim() && !form.conteudo.trim()) return setErroForm('Coloque um arquivo, um link ou um texto pra cliente ler antes de aprovar.')
+    if (destino === 'assinar' && !arquivo && !form.link_arquivo && !form.drive_url.trim() && !form.link_assinatura.trim()) return setErroForm('Coloque o contrato (arquivo ou link) pra cliente ler e assinar.')
+    if (form.link_assinatura.trim() && !ehLink(form.link_assinatura)) return setErroForm('O link de assinatura precisa começar com https://')
     setSalvando(true); setErroForm('')
     try {
       const link_arquivo = arquivo ? await enviarArquivo(arquivo, 'docs') : form.link_arquivo || null
       const dados: any = {
         titulo, tipo: form.tipo, cliente_id: form.cliente_id || null, conteudo: form.conteudo.trim(),
         link_arquivo, drive_url: form.drive_url.trim() || null, updated_at: new Date().toISOString(),
+        ...(destino === 'assinar'
+          ? { status_aprovacao: 'aguardando', visivel_cliente: true, data_aprovacao: null, pede_assinatura: true, link_assinatura: form.link_assinatura.trim() || null, ...SEM_ASSINATURA }
+          : destino !== 'manter' && editando?.pede_assinatura ? { pede_assinatura: false, ...SEM_ASSINATURA } : {}),
         ...(destino === 'aprovar' ? { status_aprovacao: 'aguardando', visivel_cliente: true, data_aprovacao: null }
           : destino === 'ver' ? { status_aprovacao: 'rascunho', visivel_cliente: true, data_aprovacao: null }
           : destino === 'agencia' ? { status_aprovacao: 'rascunho', visivel_cliente: false, data_aprovacao: null } : {}),
@@ -111,13 +120,14 @@ function Documentos() {
         ? await supabase.from('docs').update(dados).eq('id', editando.id).select('id').single()
         : await supabase.from('docs').insert(dados).select('id').single()
       if (error) throw new Error('Não salvou: ' + error.message)
-      const reenvio = editando?.status_aprovacao === 'reprovado' && destino === 'aprovar'
+      const mandou = destino === 'aprovar' || destino === 'assinar'
+      const reenvio = editando?.status_aprovacao === 'reprovado' && mandou
       const recado = form.recado.trim()
       if (reenvio || recado) await comentar(data.id, [reenvio && '🔁 Nova versão pra você ver.', recado].filter(Boolean).join('\n'))
       setEditando(null)
-      setAviso(destino === 'aprovar' ? 'Pronto! Já está nas aprovações da cliente.' : destino === 'ver' ? 'Pronto! A cliente já vê esse documento.' : 'Documento salvo.')
+      setAviso(destino === 'assinar' ? 'Pronto! Já está no portal pra cliente assinar. Quando ela assinar, você é avisada.' : destino === 'aprovar' ? 'Pronto! Já está nas aprovações da cliente.' : destino === 'ver' ? 'Pronto! A cliente já vê esse documento.' : 'Documento salvo.')
       await carregar()
-      if (destino === 'aprovar') setAbertoId(data.id)
+      if (mandou) setAbertoId(data.id)
     } catch (e: any) { setErroForm(e.message) }
     setSalvando(false)
   }
@@ -136,8 +146,17 @@ function Documentos() {
     carregar()
   }
   const enviarParaAprovar = (d: any) => {
+    if (d.tipo === 'contrato') { abrirEditar(d); return setDestino('assinar') } // contrato: escolhe entre assinar e só aprovar
     if (!d.link_arquivo && !d.drive_url && !d.conteudo) { abrirEditar(d); setDestino('aprovar'); return setErroForm('Falta o arquivo, link ou texto pra cliente ler.') }
     mudar(d, { status_aprovacao: 'aguardando', visivel_cliente: true, data_aprovacao: null }, 'Enviado pra aprovação.')
+  }
+  async function finalizar(d: any, arq: File | null) {
+    const agora = new Date().toISOString()
+    const arquivo_assinado = arq ? await enviarArquivo(arq, 'contratos') : d.assinado_cliente_url || null
+    const { error } = await supabase.from('docs').update({ assinado_agencia_em: agora, arquivo_assinado, status_aprovacao: 'aprovado', data_aprovacao: agora, updated_at: agora }).eq('id', d.id)
+    if (error) throw new Error('Não consegui salvar: ' + error.message)
+    await comentar(d.id, '✍️ Contrato assinado pelas duas partes. A versão final já está aqui pra você baixar.')
+    setAviso('Contrato concluído! A cliente já vê a versão final no portal.'); setVersao(v => v + 1); carregar()
   }
   const aprovarPorFora = (d: any) => {
     if (confirm('Marcar como aprovado? Use quando a cliente aprovou por fora (WhatsApp, reunião).'))
@@ -154,7 +173,7 @@ function Documentos() {
     let tel = String(d.clientes?.telefone || '').replace(/\D/g, '')
     if (tel.length === 10 || tel.length === 11) tel = '55' + tel
     const base = process.env.NEXT_PUBLIC_APP_URL || window.location.origin
-    const texto = `Oi! Tudo bem? Deixei “${d.titulo}” no seu portal, só esperando o seu ok 💛\nDá uma olhadinha aqui: ${base}/cliente/aprovacoes?item=${d.id}\nSe quiser mudar algo, é só escrever por lá mesmo.`
+    const texto = `Oi! Tudo bem? Deixei “${d.titulo}” no seu portal, só esperando ${d.pede_assinatura ? 'a sua assinatura' : 'o seu ok'} 💛\nDá uma olhadinha aqui: ${base}/cliente/aprovacoes?item=${d.id}\nSe quiser mudar algo, é só escrever por lá mesmo.`
     return `https://wa.me/${tel}?text=${encodeURIComponent(texto)}`
   }
 
@@ -261,10 +280,11 @@ function Documentos() {
           </>}
           rodape={<div className="flex gap-2 flex-wrap">{acaoPrincipal(aberto)}<button onClick={() => abrirEditar(aberto)} className="btn-secondary text-sm py-2 px-4">Editar</button></div>}>
           {aberto.status_aprovacao === 'reprovado' && motivos[aberto.id] && <p className="bg-red-50 text-red-800 rounded-xl p-4 text-sm"><strong className="block mb-1">O que a cliente pediu</strong>{motivos[aberto.id]}</p>}
+          {aberto.pede_assinatura && ['esperando', 'assinar', 'aprovado'].includes(situacaoDoc(aberto)) && <AssinarAgencia key={aberto.id} doc={aberto} onFinalizar={a => finalizar(aberto, a)} />}
           <VerArquivo doc={aberto} />
           {aberto.cliente_id && aberto.visivel_cliente && <Conversa itemId={aberto.id} papel="admin" versao={versao} />}
           <div className="flex flex-wrap gap-x-5 gap-y-2 text-sm pt-3 border-t border-gray-100">
-            {['esperando', 'ajuste'].includes(situacaoDoc(aberto)) && <button onClick={() => aprovarPorFora(aberto)} className="text-emerald-800 underline">Cliente aprovou por fora</button>}
+            {!aberto.pede_assinatura && ['esperando', 'ajuste'].includes(situacaoDoc(aberto)) && <button onClick={() => aprovarPorFora(aberto)} className="text-emerald-800 underline">Cliente aprovou por fora</button>}
             {situacaoDoc(aberto) === 'esperando' && <button onClick={() => mudar(aberto, { status_aprovacao: 'rascunho', visivel_cliente: false }, 'Recolhido. A cliente não vê mais.')} className="text-gray-700 underline">Recolher</button>}
             {situacaoDoc(aberto) === 'ver' && <button onClick={() => enviarParaAprovar(aberto)} className="text-gray-700 underline">Pedir aprovação</button>}
             {aberto.status_aprovacao === 'arquivado'
@@ -280,8 +300,9 @@ function Documentos() {
           rodape={<>
             {erroForm && <p className="text-sm text-red-600 mb-3" role="alert">{erroForm}</p>}
             <button onClick={salvar} disabled={salvando} className="btn-primary w-full flex items-center justify-center gap-2 py-3">
-              {destino === 'aprovar' ? <Send size={16} /> : <CheckCircle size={16} />}
+              {destino === 'aprovar' || destino === 'assinar' ? <Send size={16} /> : <CheckCircle size={16} />}
               {salvando ? (arquivo ? 'Enviando arquivo...' : 'Salvando...')
+                : destino === 'assinar' ? 'Enviar pra assinatura'
                 : destino === 'aprovar' ? (editando.status_aprovacao === 'reprovado' ? 'Salvar e reenviar' : editando.status_aprovacao === 'aguardando' ? 'Salvar mudanças' : 'Enviar pra aprovação')
                 : destino === 'ver' ? 'Salvar e mostrar pra cliente' : 'Salvar'}
             </button>
@@ -295,7 +316,7 @@ function Documentos() {
                 {editando.cliente_id && !clientes.some(c => c.id === editando.cliente_id) && <option value={editando.cliente_id}>{editando.clientes?.nome}</option>}
               </select></div>
             <div><label className="label" htmlFor="d-tipo">Tipo</label>
-              <select id="d-tipo" className="input" value={form.tipo} onChange={e => { const v = e.target.value; setForm(f => ({ ...f, tipo: v })); if (!editando.id && destino === 'aprovar' && TIPOS_FINANCEIROS.includes(v)) setDestino('ver') }}>
+              <select id="d-tipo" className="input" value={form.tipo} onChange={e => { const v = e.target.value; setForm(f => ({ ...f, tipo: v })); if (!editando.id && ['aprovar', 'assinar'].includes(destino)) setDestino(TIPOS_FINANCEIROS.includes(v) ? 'ver' : v === 'contrato' ? 'assinar' : 'aprovar') }}>
                 {tipos.map(t => <option key={t} value={t}>{tipoDoc(t).label}</option>)}
               </select></div>
           </div>
@@ -322,9 +343,10 @@ function Documentos() {
           <fieldset className="space-y-2">
             <legend className="label">O que acontece quando salvar?</legend>
             {([
-              ...(['aprovado', 'reprovado', 'arquivado'].includes(editando.status_aprovacao) ? [['manter', editando.status_aprovacao === 'aprovado' ? 'Continua aprovado' : editando.status_aprovacao === 'reprovado' ? 'Ainda estou ajustando' : 'Continua arquivado', 'Salva sem mudar a situação.']] : []),
+              ...(['aprovado', 'reprovado', 'arquivado'].includes(editando.status_aprovacao) || editando.assinado_cliente_em ? [['manter', editando.status_aprovacao === 'aguardando' ? 'Continua esperando a sua assinatura' : editando.status_aprovacao === 'aprovado' ? 'Continua aprovado' : editando.status_aprovacao === 'reprovado' ? 'Ainda estou ajustando' : 'Continua arquivado', 'Salva sem mudar a situação.']] : []),
               ['aprovar', 'Cliente precisa aprovar', 'Aparece nas aprovações dela, com botão de aprovar ou pedir ajuste.'],
-              ['ver', 'Cliente só vê', 'Fica nos documentos dela, sem pedir resposta. Bom pra boleto, nota e contrato.'],
+              ...(form.tipo === 'contrato' ? [['assinar', 'Cliente precisa assinar', 'Ela assina, você é avisada, assina também e a versão final fica no portal dela.' + (editando.assinado_cliente_em ? ' Atenção: recomeça as assinaturas do zero.' : '')]] : []),
+              ['ver', 'Cliente só vê', 'Fica nos documentos dela, sem pedir resposta. Bom pra nota e relatório.'],
               ['agencia', 'Só a agência vê', 'Rascunho ou uso interno.'],
             ] as [Destino, string, string][]).map(([k, t, sub]) => {
               return (
@@ -336,7 +358,10 @@ function Documentos() {
             })}
             {!form.cliente_id && destino !== 'agencia' && destino !== 'manter' && <p className="text-[13px] text-gray-600">Escolha a cliente lá em cima pra poder enviar.</p>}
           </fieldset>
-          {destino === 'aprovar' && <div><label className="label" htmlFor="d-rec">Recado pra cliente (opcional)</label>
+          {destino === 'assinar' && <div><label className="label" htmlFor="d-ass">Link de assinatura (opcional)</label>
+            <input id="d-ass" className="input" value={form.link_assinatura} onChange={e => setForm(f => ({ ...f, link_assinatura: e.target.value }))} placeholder="Link do Autentique, por exemplo" />
+            <p className="text-[13px] text-gray-600 mt-1">Sem link, a cliente baixa o contrato, assina no gov.br e envia de volta pelo portal.</p></div>}
+          {(destino === 'aprovar' || destino === 'assinar') && <div><label className="label" htmlFor="d-rec">Recado pra cliente (opcional)</label>
             <textarea id="d-rec" className="input resize-none" rows={2} value={form.recado} onChange={e => setForm(f => ({ ...f, recado: e.target.value }))} placeholder="Ex.: dá uma atenção especial na página 3" /></div>}
         </Modal>
       )}

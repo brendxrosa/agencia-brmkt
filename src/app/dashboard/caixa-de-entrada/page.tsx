@@ -1,6 +1,8 @@
 import { createClient } from '@/lib/supabase/server'
 import Link from 'next/link'
-import { formatDate } from '@/lib/utils'
+import { formatCurrency, formatDate } from '@/lib/utils'
+import { situacaoDoc } from '@/lib/docs'
+import { situacaoPag } from '@/lib/pagamentos'
 
 export const dynamic = 'force-dynamic'
 
@@ -9,14 +11,15 @@ export default async function CaixaDeEntradaPage() {
   const supabase = createClient()
   const seteDias = new Date(Date.now() - 7 * 86400000).toISOString()
 
-  const [{ data: clientes }, { data: pedidos }, { data: duvidas }, { data: docs }, { data: comentarios }, { data: postsAjuste }] = await Promise.all([
+  const [{ data: clientes }, { data: pedidos }, { data: duvidas }, { data: docs }, { data: comentarios }, { data: postsAjuste }, { data: pagamentos }] = await Promise.all([
     supabase.from('clientes').select('nome').eq('status', 'ativo'),
     supabase.from('eventos').select('id, titulo, data_inicio, tipo, clientes(nome, cor)').eq('status', 'pendente').order('data_inicio'),
     supabase.from('duvidas_clientes').select('id, pergunta, created_at, clientes(nome, cor)').eq('respondida', false).order('created_at', { ascending: false }),
-    supabase.from('docs').select('id, titulo, updated_at, status_aprovacao, clientes(nome, cor)').in('status_aprovacao', ['aguardando', 'reprovado']).order('updated_at', { ascending: false }),
+    supabase.from('docs').select('*, clientes(nome, cor)').in('status_aprovacao', ['aguardando', 'reprovado']).order('updated_at', { ascending: false }),
     supabase.from('aprovacao_comentarios').select('id, doc_id, autor_nome, conteudo, created_at')
       .eq('autor_role', 'cliente').gte('created_at', seteDias).order('created_at', { ascending: false }).limit(30),
     supabase.from('posts').select('id, titulo, data_aprovacao, created_at, clientes(nome, cor)').eq('status_interno', 'alteracao').order('data_aprovacao', { ascending: false }).limit(30),
+    supabase.from('pagamentos').select('*, clientes(nome, cor)').neq('status', 'pago').order('vencimento'),
   ])
 
   const ativos = new Set((clientes || []).map((c: any) => c.nome))
@@ -31,7 +34,7 @@ export default async function CaixaDeEntradaPage() {
       ])
     : [{ data: [] as any[] }, { data: [] as any[] }]
   const itemPorId = new Map<string, any>([
-    ...(posts || []).map((p: any) => [p.id, { ...p, href: '/dashboard/kanban' }] as [string, any]),
+    ...(posts || []).map((p: any) => [p.id, { ...p, href: '/dashboard/kanban?post=' + p.id }] as [string, any]),
     ...(docsComentados || []).map((d: any) => [d.id, { ...d, href: '/dashboard/docs?doc=' + d.id }] as [string, any]),
   ])
   const msgs = (comentarios || []).map((c: any) => ({ ...c, item: itemPorId.get(c.doc_id) }))
@@ -40,11 +43,18 @@ export default async function CaixaDeEntradaPage() {
   // Pediu ajuste = é a vez da agência. Aguardando = é a vez da cliente (não conta como pendência sua).
   const ajustes = [
     ...so(docs).filter((d: any) => d.status_aprovacao === 'reprovado').map((d: any) => ({ ...d, oQue: 'Documento', em: d.updated_at, href: '/dashboard/docs?doc=' + d.id })),
-    ...so(postsAjuste).map((p: any) => ({ ...p, oQue: 'Post', em: p.data_aprovacao || p.created_at, href: '/dashboard/kanban' })),
+    ...so(postsAjuste).map((p: any) => ({ ...p, oQue: 'Post', em: p.data_aprovacao || p.created_at, href: '/dashboard/kanban?post=' + p.id })),
   ]
-  const comCliente = so(docs).filter((d: any) => d.status_aprovacao === 'aguardando')
+  const comCliente = so(docs).filter((d: any) => situacaoDoc(d) === 'esperando')
+  const pags = so(pagamentos).map((p: any) => ({ ...p, sit: situacaoPag(p) }))
+  // Assinou, avisou que pagou ou passou da data: dinheiro e contrato que pedem uma ação sua.
+  const contratoEDinheiro = [
+    ...so(docs).filter((d: any) => situacaoDoc(d) === 'assinar').map((d: any) => ({ id: d.id, cor: d.clientes?.cor, titulo: d.titulo, sub: `${d.clientes?.nome} assinou em ${formatDate(d.assinado_cliente_em, 'dd/MM')} · falta você assinar`, href: '/dashboard/docs?doc=' + d.id })),
+    ...pags.filter((p: any) => p.sit === 'avisou').map((p: any) => ({ id: p.id, cor: p.clientes?.cor, titulo: `${p.clientes?.nome} disse que pagou ${formatCurrency(p.valor)}`, sub: `${p.mes_referencia} · avisou em ${formatDate(p.cliente_informou_em, 'dd/MM')} · confere e confirma`, href: '/dashboard/financeiro' })),
+    ...pags.filter((p: any) => p.sit === 'atrasado').map((p: any) => ({ id: p.id, cor: p.clientes?.cor, titulo: `Pagamento atrasado: ${p.clientes?.nome}, ${formatCurrency(p.valor)}`, sub: `${p.mes_referencia} · venceu ${formatDate(p.vencimento, 'dd/MM')}`, href: '/dashboard/financeiro' })),
+  ]
 
-  const total = so(pedidos).length + so(duvidas).length + ajustes.length
+  const total = so(pedidos).length + so(duvidas).length + ajustes.length + contratoEDinheiro.length
 
   const card = 'bg-[#FBF6EC] rounded-[22px] p-5 lg:p-7'
   const linha = 'flex items-start gap-3 py-3 border-t border-[#E3D3B6] no-underline text-[#2B1218] hover:text-[#5A1A2B]'
@@ -78,6 +88,17 @@ export default async function CaixaDeEntradaPage() {
               <div className="font-medium">{a.titulo}</div>
               <div className="text-[13px] text-[#6B4A52]">{a.clientes?.nome || '—'} · {a.oQue} · {formatDate(String(a.em).slice(0, 10), 'dd/MM')}</div>
             </div>
+          </Link>
+        ))}
+      </div>
+
+      <div className={card}>
+        {titulo('Contratos e pagamentos', contratoEDinheiro.length, '/dashboard/financeiro', 'Financeiro')}
+        {contratoEDinheiro.length === 0 && vazio('Nada pra assinar nem pra cobrar. 🎉')}
+        {contratoEDinheiro.map((x: any) => (
+          <Link key={x.id} href={x.href} className={linha}>
+            {bolinha(x.cor)}
+            <div className="min-w-0"><div className="font-medium">{x.titulo}</div><div className="text-[13px] text-[#6B4A52]">{x.sub}</div></div>
           </Link>
         ))}
       </div>

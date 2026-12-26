@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import { clienteDoPortal } from '@/lib/portal'
 import { temaDoCliente, variaveisDoTema } from '@/lib/temas'
+import AvisoPagamento from '@/components/financeiro/AvisoPagamento'
 import ClienteNav from '@/components/layout/ClienteNav'
 
 export default function PortalShell({ children }: { children: React.ReactNode }) {
@@ -31,6 +32,7 @@ export default function PortalShell({ children }: { children: React.ReactNode })
     <div className="portal min-h-screen bg-offwhite transition-opacity duration-200"
       style={{ ...vars, opacity: pronto ? 1 : 0 } as React.CSSProperties}>
       <ClienteNav profile={profile} />
+      {profile?.clientes?.status === 'ativo' && <AvisoPagamento clienteId={profile.clientes.id} />}
       {children}
     </div>
   )

@@ -268,6 +268,14 @@ export default function KanbanPage() {
   }
 
   useEffect(() => { carregar() }, [])
+  // Link vindo de outra tela: /dashboard/kanban?post=ID já abre o post
+  useEffect(() => {
+    const alvo = new URLSearchParams(window.location.search).get('post')
+    const post = alvo && posts.find(p => p.id === alvo)
+    if (!post) return
+    abrirDetalhes(post)
+    window.history.replaceState(null, '', window.location.pathname)
+  }, [posts])
 
   function abrirDetalhes(post: any) {
     setPostDetalhes(post)

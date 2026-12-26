@@ -5,6 +5,8 @@ import Link from 'next/link'
 import { useParams } from 'next/navigation'
 import { ExternalLink, FileText, Folder, Instagram, Mail, MessageCircle, Pencil } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
+import { situacaoDoc } from '@/lib/docs'
+import { situacaoPag } from '@/lib/pagamentos'
 import { cn, formatCurrency, formatDate, getInitials, ETIQUETA_LABELS, STATUS_POST_LABELS } from '@/lib/utils'
 import { escolherClienteDoPortal } from '@/lib/portal'
 import { temaDoCliente } from '@/lib/temas'
@@ -80,8 +82,10 @@ export default function PaginaDaCliente() {
   const emProducao = posts.filter(p => !FINALIZADOS.includes(p.status_interno) && !PRECISA_CLIENTE.includes(p.status_interno))
   const pedidos = d.eventos.filter(e => e.status === 'pendente')
   const confirmados = d.eventos.filter(e => e.status !== 'pendente')
-  const docsEsperando = d.docs.filter(x => x.status_aprovacao === 'aguardando')
-  const pagAtrasado = (p: any) => p.status === 'atrasado' || (p.status === 'pendente' && String(p.vencimento).slice(0, 10) < hoje)
+  const docsEsperando = d.docs.filter(x => situacaoDoc(x) === 'esperando')
+  const docsAssinar = d.docs.filter(x => situacaoDoc(x) === 'assinar')
+  const pagsAvisados = d.pagamentos.filter(p => situacaoPag(p, hoje) === 'avisou')
+  const pagAtrasado = (p: any) => situacaoPag(p, hoje) === 'atrasado'
   const pagsAtrasados = d.pagamentos.filter(pagAtrasado)
   const diasContrato = c.data_fim_contrato ? Math.round((Date.parse(c.data_fim_contrato) - Date.parse(hoje)) / 86400000) : null
 
@@ -126,7 +130,7 @@ export default function PaginaDaCliente() {
       className="inline-flex items-center gap-2 px-4 min-h-[42px] rounded-full bg-papel border border-vinho/15 text-sm text-vinho no-underline hover:bg-rosa-pale">{icone}{texto}</a>
   ) : null
 
-  const nadaPegando = !atrasados.length && !ajustes.length && !pedidos.length && !d.duvidas.length && !pagsAtrasados.length && !esperandoNoPrazo.length && !docsEsperando.length
+  const nadaPegando = !docsAssinar.length && !pagsAvisados.length && !atrasados.length && !ajustes.length && !pedidos.length && !d.duvidas.length && !pagsAtrasados.length && !esperandoNoPrazo.length && !docsEsperando.length
   const numeros: [string, number | string, string][] = [
     ['publicados no mês', `${publicadosMes.length}/${doMes.length}`, 'bg-lima text-lima-texto'],
     ['em produção', emProducao.length, 'bg-rosa-pale text-vinho'],
@@ -181,7 +185,9 @@ export default function PaginaDaCliente() {
             {pedidos.map(e => <Link key={e.id} href="/dashboard/minha-agenda" className={linha}>{conteudo(e.titulo, 'Pedido pra ' + quando(e), 'Responder', amarelo)}</Link>)}
             {d.duvidas.map(q => <Link key={q.id} href="/dashboard/duvidas" className={linha}>{conteudo(q.pergunta, 'Dúvida enviada pelo portal', 'Responder', amarelo)}</Link>)}
             {esperandoNoPrazo.map(p => linhaPost(p, autonomia ? 'Finalizar' : 'Com a cliente', neutro))}
-            {docsEsperando.map(x => <Link key={x.id} href={'/dashboard/docs?doc=' + x.id} className={linha}>{conteudo(x.titulo, 'Documento esperando aprovação', 'Com a cliente', neutro)}</Link>)}
+            {docsAssinar.map(x => <Link key={x.id} href={'/dashboard/docs?doc=' + x.id} className={linha}>{conteudo(x.titulo, 'Cliente assinou', 'Falta você', amarelo)}</Link>)}
+            {pagsAvisados.map(p => <a key={p.id} href="#pagamentos" className={linha}>{conteudo('Pagamento ' + (p.mes_referencia || ''), 'Cliente disse que pagou', 'Conferir', amarelo)}</a>)}
+            {docsEsperando.map(x => <Link key={x.id} href={'/dashboard/docs?doc=' + x.id} className={linha}>{conteudo(x.titulo, x.pede_assinatura ? 'Esperando assinatura' : 'Documento esperando aprovação', 'Com a cliente', neutro)}</Link>)}
             {nadaPegando && <p className={cn('rounded-xl px-4 py-3 text-sm', verde)}>Tudo em dia por aqui. 🎉</p>}
           </section>
 

@@ -1,4 +1,5 @@
 'use client'
+import dynamic from 'next/dynamic'
 import { apiFetch } from '@/lib/api'
 
 import { useEffect, useState } from 'react'
@@ -29,7 +30,7 @@ interface Ev {
 
 const VAZIO = { id: '', titulo: '', data: '', ini: '09:00', fim: '10:00', dia_todo: false, local: '', descricao: '' }
 
-export default function MinhaAgendaPage() {
+function MinhaAgendaPage() {
   const supabase = createClient()
   const [visao, setVisao] = useState<'semana' | 'mes'>('semana')
   const [ref, setRef] = useState(new Date())
@@ -138,7 +139,6 @@ export default function MinhaAgendaPage() {
           <h1 className="page-title">Google Agenda</h1>
           <p className="text-gray-500 text-sm mt-1">
             Só seus compromissos, sem os posts dos clientes.
-            {googleOk === false && ' Google Agenda ainda não conectado.'}
             {googleOk === true && ' Google Agenda conectado.'}
           </p>
         </div>
@@ -146,6 +146,13 @@ export default function MinhaAgendaPage() {
           <Plus size={15} /> Novo evento
         </button>
       </div>
+
+      {googleOk === false && (
+        <div className="card flex items-center gap-3 flex-wrap border-l-4 border-l-vinho">
+          <p className="text-sm text-gray-700 flex-1 min-w-48"><strong className="block text-vinho">Seu Google Agenda está desconectado</strong>Por isso os compromissos de lá não aparecem aqui. É só entrar com a sua conta de novo.</p>
+          <a href="/api/auth/google" className="btn-primary text-sm no-underline">Conectar Google</a>
+        </div>
+      )}
 
       <div className="card">
         <div className="flex items-center justify-between mb-4 gap-2 flex-wrap">
@@ -308,3 +315,6 @@ export default function MinhaAgendaPage() {
     </div>
   )
 }
+
+// Só no navegador: montada no servidor, a página guardava o "hoje" do dia da publicação.
+export default dynamic(() => Promise.resolve(MinhaAgendaPage), { ssr: false })

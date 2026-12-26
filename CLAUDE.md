@@ -63,6 +63,10 @@ Antes de mexer em esquema, inspecione as tabelas. Não tem migração versionada
    - Depois da trava, tabela nova precisa de RLS + política (usar `privado.eh_agencia()` e `privado.meu_cliente()`), e coluna que a cliente possa mudar entra na lista do gatilho `zz_colunas_da_cliente`.
    - Rota de API nova: `usuarioDaEquipe` ou `usuarioAdmin` (`lib/servidor.ts`) na primeira linha; no navegador, `apiFetch` (`lib/api.ts`). `@supabase/ssr` é 0.1: cookies com `get/set/remove`.
    - Documentos: tipos e situações em `lib/docs.ts`, envio de arquivo em `lib/arquivos.ts`, conversa única em `components/Conversa.tsx`, botões da cliente em `components/ResponderAprovacao.tsx`. A tabela `aprovacoes_docs` não é usada.
+16. **Check da home, financeiro e assinatura, feito em 25/12 na versão de teste.** Só vai pra `main` depois de `ligar-protecao.sql` rodar (senão boleto, "já paguei" e assinatura dão erro ao salvar).
+   - Home: cada item da lista tem `acao` (o que gravar e como desfazer) em `components/home/ListaTarefas.tsx`; sem `acao` aparece a seta. Post atrasado vira `publicado`, futuro vira `agendado`.
+   - Avisos de atraso são calculados na hora pela data (home, sino, caixa de entrada, faixa no portal). Não há e-mail nem WhatsApp automático.
+   - Próximo passo possível: Autentique pela API (conta e chave dela, na Vercel) pra criar o link e atualizar sozinho. gov.br só tem integração pra órgão público. Cópia no Drive ainda é manual.
 
 ## Cuidados
 - Notion: linhas "Exemplo ·" só podem ser apagadas com um sim explícito da Brenda.

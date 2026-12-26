@@ -19,7 +19,8 @@ export async function guardarChave(t: { access_token: string; refresh_token?: st
   return error
 }
 
-export async function googleConectado() { return !!await lerChave() }
+// Conectado de verdade = a chave ainda funciona (se o Google não renovar, precisa conectar de novo).
+export async function googleConectado() { return !!await chaveValida() }
 
 // Devolve uma chave válida, renovando se já venceu. Null = precisa conectar (ou reconectar) a agenda.
 export async function chaveValida(): Promise<string | null> {

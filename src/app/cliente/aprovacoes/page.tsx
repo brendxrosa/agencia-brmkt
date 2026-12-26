@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import { clienteDoPortal } from '@/lib/portal'
 import { cn, formatDate } from '@/lib/utils'
-import { tipoDoc } from '@/lib/docs'
+import { situacaoDoc, tipoDoc } from '@/lib/docs'
 import PostModal from '@/components/PostModal'
 import DocCliente from '@/components/docs/DocCliente'
 import { CheckCircle, ChevronRight } from 'lucide-react'
@@ -39,12 +39,13 @@ export default function ClienteAprovacoesPage() {
         supabase.from('posts').select('*').eq('cliente_id', cid).in('status_cliente', ['aprovado', 'reprovado']).order('data_aprovacao', { ascending: false, nullsFirst: false }).limit(50),
       ])
       if (p.error || d.error) setErro('Não consegui carregar tudo. Atualize a página.')
-      const docs: Item[] = (d.data || []).map(x => ({ tipo: 'doc', dado: x }))
+      const assinados: Item[] = (d.data || []).filter(x => situacaoDoc(x) === 'assinar').map(x => ({ tipo: 'doc', dado: x }))
+      const docs: Item[] = (d.data || []).filter(x => situacaoDoc(x) === 'esperando').map(x => ({ tipo: 'doc', dado: x }))
       const posts: Item[] = (p.data || []).map(x => ({ tipo: 'post', dado: x }))
       const novos = [...docs, ...posts]
       const idsPendentes = new Set(novos.map(i => i.dado.id))
       const quando = (i: Item) => String(i.dado.data_aprovacao || i.dado.updated_at || i.dado.created_at)
-      const feitos: Item[] = [...(hd.data || []).map(x => ({ tipo: 'doc' as const, dado: x })), ...(hp.data || []).map(x => ({ tipo: 'post' as const, dado: x }))]
+      const feitos: Item[] = [...assinados, ...(hd.data || []).map(x => ({ tipo: 'doc' as const, dado: x })), ...(hp.data || []).map(x => ({ tipo: 'post' as const, dado: x }))]
         .filter(i => !idsPendentes.has(i.dado.id)).sort((a, b) => quando(b).localeCompare(quando(a)))
       setPendentes(novos); setRespondidos(feitos)
       const alvo = new URLSearchParams(window.location.search).get('item')
@@ -61,7 +62,7 @@ export default function ClienteAprovacoesPage() {
   async function respondido(aprovado: boolean) {
     setAberto(null)
     const restam = (await carregar()).length
-    setAviso((aprovado ? 'Aprovado, obrigada! ' : 'Pedido de ajuste enviado. A gente te avisa quando a nova versão chegar. ')
+    setAviso((aprovado ? (aberto?.dado.pede_assinatura ? 'Assinado, obrigada! A agência já foi avisada. ' : 'Aprovado, obrigada! ') : 'Pedido de ajuste enviado. A gente te avisa quando a nova versão chegar. ')
       + (restam ? `Falta${restam > 1 ? 'm' : ''} ${restam}.` : 'Era o último, tudo em dia por aqui 🎉'))
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }
@@ -69,9 +70,9 @@ export default function ClienteAprovacoesPage() {
   function linha(i: Item) {
     const x = i.dado
     const pendente = pendentes.includes(i)
-    const ok = (i.tipo === 'doc' ? x.status_aprovacao : x.status_cliente) === 'aprovado'
+    const ok = (i.tipo === 'doc' ? x.status_aprovacao : x.status_cliente) === 'aprovado' || (i.tipo === 'doc' && situacaoDoc(x) === 'assinar')
     const oQue = i.tipo === 'doc' ? tipoDoc(x.tipo).label : FORMATOS[x.tipo] || 'Post'
-    const pedido = i.tipo === 'doc' ? 'Ler e aprovar' : x.status_interno === 'aprovacao_arte' ? 'Aprovar a arte final' : 'Aprovar o texto'
+    const pedido = i.tipo === 'doc' ? (x.pede_assinatura ? 'Ler e assinar' : 'Ler e aprovar') : x.status_interno === 'aprovacao_arte' ? 'Aprovar a arte final' : 'Aprovar o texto'
     const data = i.tipo === 'post' && x.data_publicacao ? ' · previsto pra ' + formatDate(String(x.data_publicacao).slice(0, 10), 'dd/MM') : ''
     const capa = i.tipo === 'post' ? [...(x.midias_urls || []), x.link_midia].find((u: string) => u && /\.(png|jpe?g|webp|gif)(\?|$)/i.test(u)) : null
     return (
@@ -80,7 +81,7 @@ export default function ClienteAprovacoesPage() {
         <span className="flex-1 min-w-0">
           <span className="block font-semibold text-gray-800 break-words">{x.titulo}</span>
           <span className="block text-[13px] text-gray-600 mt-0.5">{oQue}{pendente ? ' · ' + pedido + data : x.data_aprovacao ? ' · ' + formatDate(x.data_aprovacao, 'dd/MM/yyyy') : ''}</span>
-          {!pendente && <span className={cn('badge text-xs mt-2 inline-block', ok ? 'bg-emerald-100 text-emerald-800' : 'bg-orange-100 text-orange-800')}>{ok ? 'Você aprovou' : 'Você pediu ajuste'}</span>}
+          {!pendente && <span className={cn('badge text-xs mt-2 inline-block', ok ? 'bg-emerald-100 text-emerald-800' : 'bg-orange-100 text-orange-800')}>{ok ? (i.tipo === 'doc' && x.pede_assinatura ? 'Você assinou' : 'Você aprovou') : 'Você pediu ajuste'}</span>}
         </span>
         {pendente ? <span className="btn-primary text-sm py-2 px-4 flex-shrink-0">Ver</span> : <ChevronRight size={18} className="text-gray-400 flex-shrink-0" />}
       </button>

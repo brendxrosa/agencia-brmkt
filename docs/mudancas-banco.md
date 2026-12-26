@@ -89,5 +89,10 @@ revoke all on public.agendamentos from anon, authenticated;
 
 Em 22/12/2026 o portfólio de modelo saiu da plataforma. A tabela `agendamentos` ficou sem uso, guardada até a Brenda decidir se apaga.
 
-## Proteção do banco (preparada em 25/12/2026, ainda NÃO aplicada)
+## Proteção do banco
+`seguranca-1-preparo.sql` rodou em 25/12/2026. A trava ainda NÃO: a confirmação pelo conector expira, então a Brenda vai colar no SQL Editor um arquivo único com `portal-financeiro-e-assinatura.sql` + `seguranca-2-trava.sql` (Biblioteca do projeto, `portal/ligar-protecao.sql`).
 Arquivos em `docs/sql/`: `seguranca-1-preparo.sql`, `seguranca-2-trava.sql` e `seguranca-desfazer.sql`. Anotar aqui a data quando cada um rodar.
+
+## Financeiro e assinatura (`docs/sql/portal-financeiro-e-assinatura.sql`, ainda NÃO aplicada)
+- `pagamentos`: `boleto_arquivo`, `boleto_link`, `link_pagamento` (agência); `cliente_informou_em`, `comprovante_url` (cliente). A cliente avisa, quem marca `pago` é a agência. Situação sempre por `situacaoPag()` em `lib/pagamentos.ts`.
+- `docs`: `pede_assinatura`, `link_assinatura`, `assinado_cliente_em/url`, `assinado_agencia_em`, `arquivo_assinado` (versão final). Situação por `situacaoDoc()`.

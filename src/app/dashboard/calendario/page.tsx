@@ -1,4 +1,5 @@
 'use client'
+import dynamic from 'next/dynamic'
 
 import { useEffect, useState } from 'react'
 import { createClient } from '@/lib/supabase/client'
@@ -43,7 +44,7 @@ function IconeTipo({ tipo, size = 14 }: { tipo?: string; size?: number }) {
   return <ImageIcon size={size} />
 }
 
-export default function CalendarioPage() {
+function CalendarioPage() {
   const supabase = createClient()
   const [posts, setPosts] = useState<any[]>([])
   const [eventos, setEventos] = useState<any[]>([])
@@ -375,3 +376,6 @@ export default function CalendarioPage() {
     </div>
   )
 }
+
+// Só no navegador: montada no servidor, a página guardava o "hoje" do dia da publicação.
+export default dynamic(() => Promise.resolve(CalendarioPage), { ssr: false })

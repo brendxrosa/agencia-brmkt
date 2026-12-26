@@ -1,11 +1,13 @@
 import { createClient } from '@/lib/supabase/server'
-import { formatCurrency, formatDate } from '@/lib/utils'
+import { formatCurrency, formatDate, STATUS_POST_LABELS } from '@/lib/utils'
+import { situacaoDoc } from '@/lib/docs'
 import Link from 'next/link'
 import {
   differenceInDays, parseISO, addDays, format,
   startOfMonth, endOfMonth, startOfWeek, endOfWeek, eachDayOfInterval,
 } from 'date-fns'
-import ListaTarefas, { type ItemLista } from '@/components/home/ListaTarefas'
+import { nomeMes, situacaoPag } from '@/lib/pagamentos'
+import ListaTarefas, { type Acao, type ItemLista } from '@/components/home/ListaTarefas'
 import AbasHome, { type LinhaDinheiro } from '@/components/home/AbasHome'
 import CapturaRapida from '@/components/home/CapturaRapida'
 
@@ -55,14 +57,13 @@ export default async function DashboardPage() {
     { data: duvidas },
     { data: pedidos },
   ] = await Promise.all([
-    supabase.from('posts').select('id, titulo, tipo, data_publicacao, status_interno, status_cliente, clientes(nome, cor, publica_sem_aprovacao)')
+    supabase.from('posts').select('id, titulo, tipo, data_publicacao, status_interno, status_cliente, etiqueta_cliente, data_aprovacao, clientes(nome, cor, publica_sem_aprovacao)')
       .not('data_publicacao', 'is', null).lte('data_publicacao', daqui7),
     supabase.from('clientes').select('id, nome, cor, data_fim_contrato').eq('status', 'ativo').order('nome'),
-    supabase.from('pagamentos').select('id, valor, vencimento, status, clientes(nome, cor)')
-      .in('status', ['pendente', 'atrasado']).order('vencimento'),
+    supabase.from('pagamentos').select('*, clientes(nome, cor)').order('vencimento'),
     supabase.from('eventos').select('id, titulo, data_inicio, dia_todo, tipo, status')
       .gte('data_inicio', hoje + 'T00:00:00-03:00').lte('data_inicio', daqui7 + 'T23:59:59-03:00').order('data_inicio'),
-    supabase.from('docs').select('id, titulo, status_aprovacao, visivel_cliente, cliente_id, updated_at, clientes(nome, cor)')
+    supabase.from('docs').select('*, clientes(nome, cor)')
       .in('status_aprovacao', ['rascunho', 'aguardando', 'reprovado']),
     supabase.from('rotinas_mensais').select('rotina, mes, valor, nf_gerada, nf_enviada, pago'),
     supabase.from('tarefas').select('id, titulo, prazo, status, clientes(nome, cor)').neq('status', 'concluida'),
@@ -83,39 +84,60 @@ export default async function DashboardPage() {
   const itens: ItemLista[] = []
   const add = (i: ItemLista) => itens.push(i)
 
-  // Posts
+  // Posts: uma linha por post, mesmo que ele esteja atrasado e com ajuste ao mesmo tempo.
+  const acaoPost = (p: any, para: 'publicado' | 'agendado'): Acao => ({
+    tabela: 'posts', id: p.id, feito: { status_interno: para },
+    volta: { status_interno: p.status_interno, status_cliente: p.status_cliente, etiqueta_cliente: p.etiqueta_cliente, data_aprovacao: p.data_aprovacao }, aviso: 'marcado como ' + para + '.',
+  })
   abertos.forEach((p: any) => {
     const d = dia(p)
-    const base = { key: 'p' + p.id, href: '/dashboard/kanban', cor: p.clientes?.cor, area: 'Conteúdo · ' + p.status_interno }
-    const titulo = nome(p) + ' · ' + p.titulo
-    if (d < hoje) add({ ...base, titulo, quando: 'Era pra sair ' + formatDate(d, 'dd/MM'), grupo: 'late' })
-    else if (d === hoje) add({ ...base, titulo, quando: 'Sai hoje', grupo: 'today' })
-    else if (d === amanha) add({ ...base, titulo, quando: 'Sai amanhã', grupo: 'week' })
-    else add({ ...base, titulo, quando: 'Sai ' + formatDate(d, 'dd/MM'), grupo: 'week' })
+    const pediuAjuste = p.status_interno === 'alteracao' || p.status_cliente === 'reprovado'
+    // Cliente que publica sem aprovação (ex.: Colibri) não fica "esperando a cliente".
+    const comCliente = ['aguardando_cliente', 'aprovacao_arte'].includes(p.status_interno) && !p.clientes?.publica_sem_aprovacao
+    const data = d < hoje ? 'Era pra sair ' + formatDate(d, 'dd/MM') : d === hoje ? 'Sai hoje' : d === amanha ? 'Sai amanhã' : 'Sai ' + formatDate(d, 'dd/MM')
+    add({
+      key: 'p' + p.id, href: '/dashboard/kanban?post=' + p.id, cor: p.clientes?.cor,
+      titulo: nome(p) + ' · ' + p.titulo,
+      quando: data + (pediuAjuste ? ' · cliente pediu ajuste' : comCliente ? ' · esperando a cliente' : ''),
+      area: 'Conteúdo · ' + (STATUS_POST_LABELS[p.status_interno] || p.status_interno),
+      grupo: d < hoje ? 'late' : d === hoje || pediuAjuste ? 'today' : comCliente ? 'wait' : 'week',
+      acao: acaoPost(p, d <= hoje ? 'publicado' : 'agendado'),
+    })
   })
-  ;so(posts).filter((p: any) => p.status_interno === 'alteracao' || p.status_cliente === 'reprovado').forEach((p: any) =>
-    add({ key: 'a' + p.id, href: '/dashboard/kanban', cor: p.clientes?.cor, titulo: nome(p) + ' · ' + p.titulo, quando: 'Cliente pediu ajuste', area: 'Conteúdo', grupo: 'today' }))
-  ;so(posts).filter((p: any) => p.status_interno === 'aprovado' && dia(p) <= daqui7).forEach((p: any) =>
-    add({ key: 'ap' + p.id, href: '/dashboard/kanban', cor: p.clientes?.cor, titulo: nome(p) + ' · ' + p.titulo, quando: 'Aprovado, pode agendar', area: 'Conteúdo', grupo: 'week' }))
-  // Cliente que publica sem aprovação (ex.: Colibri) não fica "esperando a cliente".
-  ;so(posts).filter((p: any) => ['aguardando_cliente', 'aprovacao_arte'].includes(p.status_interno) && !p.clientes?.publica_sem_aprovacao).forEach((p: any) =>
-    add({ key: 'w' + p.id, href: '/dashboard/kanban', cor: p.clientes?.cor, titulo: nome(p) + ' · ' + p.titulo, quando: 'Esperando a cliente', area: 'Aprovação', grupo: 'wait' }))
+  ;so(posts).filter((p: any) => p.status_interno === 'aprovado').forEach((p: any) =>
+    add({
+      key: 'ap' + p.id, href: '/dashboard/kanban?post=' + p.id, cor: p.clientes?.cor, titulo: nome(p) + ' · ' + p.titulo,
+      quando: dia(p) < hoje ? 'Aprovado, era pra sair ' + formatDate(dia(p), 'dd/MM') : 'Aprovado, pode agendar', area: 'Conteúdo', grupo: dia(p) < hoje ? 'late' : 'week',
+      acao: acaoPost(p, dia(p) <= hoje ? 'publicado' : 'agendado'),
+    }))
   ;so(docs).forEach((d: any) => {
-    const t = (d.clientes?.nome ? d.clientes.nome + ' · ' : '') + d.titulo
-    if (d.status_aprovacao === 'aguardando') add({ key: 'd' + d.id, href: '/dashboard/docs?doc=' + d.id, cor: d.clientes?.cor, titulo: t, quando: dias(d.updated_at) + ' dia(s) esperando aprovação', area: 'Docs', grupo: 'wait' })
-    if (d.status_aprovacao === 'reprovado') add({ key: 'dr' + d.id, href: '/dashboard/docs?doc=' + d.id, cor: d.clientes?.cor, titulo: t, quando: 'Cliente pediu ajuste', area: 'Docs', grupo: 'today' })
-    if (d.status_aprovacao === 'rascunho' && d.cliente_id && !d.visivel_cliente) add({ key: 'dd' + d.id, href: '/dashboard/docs?doc=' + d.id, cor: d.clientes?.cor, titulo: t, quando: 'Rascunho ainda não enviado', area: 'Docs', grupo: 'week' })
+    const base = { key: 'd' + d.id, href: '/dashboard/docs?doc=' + d.id, cor: d.clientes?.cor, titulo: (d.clientes?.nome ? d.clientes.nome + ' · ' : '') + d.titulo, area: 'Docs' }
+    const s = situacaoDoc(d)
+    // Contrato não se resolve com um clique: precisa da assinatura, então abre o documento.
+    const acao: Acao | undefined = d.pede_assinatura ? undefined : {
+      tabela: 'docs', id: d.id, feito: { status_aprovacao: 'aprovado', data_aprovacao: new Date().toISOString() },
+      volta: { status_aprovacao: d.status_aprovacao, data_aprovacao: d.data_aprovacao || null }, aviso: 'marcado como aprovado.',
+    }
+    if (s === 'assinar') add({ ...base, quando: 'Cliente assinou, falta você', grupo: 'today' })
+    if (s === 'esperando') add({ ...base, acao, quando: dias(d.updated_at) + ' dia(s) esperando ' + (d.pede_assinatura ? 'assinatura' : 'aprovação'), grupo: 'wait' })
+    if (s === 'ajuste') add({ ...base, acao, quando: 'Cliente pediu ajuste', grupo: 'today' })
+    if (s === 'rascunho' && d.cliente_id) add({ ...base, quando: 'Rascunho ainda não enviado', grupo: 'week' })
   })
 
   // Dinheiro
+  const acaoPago = (p: any): Acao => ({
+    tabela: 'pagamentos', id: p.id, feito: { status: 'pago', data_pagamento: hoje },
+    volta: { status: p.status, data_pagamento: p.data_pagamento || null }, aviso: 'marcado como pago.',
+  })
   ;so(pagamentos).forEach((p: any) => {
-    const dd = differenceInDays(parseISO(p.vencimento), new Date())
-    if (p.status !== 'atrasado' && dd > 5) return
+    const s = situacaoPag(p, hoje)
+    if (s === 'pago' || (s === 'pendente' && differenceInDays(parseISO(p.vencimento), hojeD) > 5)) return
     add({
       key: 'pg' + p.id, href: '/dashboard/financeiro', cor: p.clientes?.cor,
       titulo: (p.clientes?.nome || 'Cliente') + ' · ' + formatCurrency(p.valor),
-      quando: (p.status === 'atrasado' ? 'Atrasado, venceu ' : 'Vence ') + formatDate(p.vencimento, 'dd/MM'),
-      area: 'Dinheiro', grupo: p.status === 'atrasado' ? 'late' : 'week',
+      quando: s === 'avisou' ? 'Cliente disse que pagou, confere e dá o check'
+        : (s === 'atrasado' ? 'Atrasado, venceu ' : 'Vence ') + formatDate(p.vencimento, 'dd/MM'),
+      area: 'Dinheiro', grupo: s === 'atrasado' ? 'late' : s === 'avisou' ? 'today' : 'week', acao: acaoPago(p),
     })
   })
   const ym = hoje.slice(0, 7)
@@ -124,12 +146,18 @@ export default async function DashboardPage() {
   const dasRow: any = (rotinas || []).find((r: any) => r.rotina === 'das' && r.mes === ym) || {}
   const limitePag = quinzeUtil(ym)
   const fin = '/dashboard/financeiro'
+  const nb = { valor: nibsRow.valor ?? 2000, nf_gerada: !!nibsRow.nf_gerada, nf_enviada: !!nibsRow.nf_enviada, pago: !!nibsRow.pago, data_pagamento: nibsRow.data_pagamento || null }
+  const acaoNibs = (campos: any, aviso: string): Acao => ({ tabela: 'rotinas_mensais', rotina: 'nibs', mes: ym, feito: { ...nb, ...campos }, volta: nb, aviso })
+  const acaoDas = (pago: boolean): Acao => ({
+    tabela: 'rotinas_mensais', rotina: 'das', mes: ym, feito: { valor: dasRow.valor ?? 0, pago, data_pagamento: pago ? hoje : null },
+    volta: { valor: dasRow.valor ?? 0, pago: !!dasRow.pago, data_pagamento: dasRow.data_pagamento || null }, aviso: pago ? 'marcado como pago.' : 'reaberto.',
+  })
   if (!nibsRow.pago) {
-    if (!nibsRow.nf_gerada && diaMes >= 11) add({ key: 'n1', href: fin, titulo: 'Gerar a nota da NIBS', quando: diaMes > 15 ? 'Passou do dia 15' : 'Dias 11 e 12', area: 'Dinheiro', grupo: diaMes > 15 ? 'late' : 'today' })
-    else if (nibsRow.nf_gerada && !nibsRow.nf_enviada) add({ key: 'n2', href: fin, titulo: 'Enviar a nota da NIBS', quando: diaMes > 15 ? 'Passou do dia 15' : 'Antes do dia 15', area: 'Dinheiro', grupo: diaMes > 15 ? 'late' : 'today' })
-    else if (nibsRow.nf_enviada) add({ key: 'n3', href: fin, titulo: hoje > limitePag ? 'NIBS ainda não pagou' : 'Aguardando pagamento da NIBS', quando: 'Até ' + formatDate(limitePag, 'dd/MM'), area: 'Dinheiro', grupo: hoje > limitePag ? 'late' : 'wait' })
+    if (!nibsRow.nf_gerada && diaMes >= 11) add({ key: 'n1', href: fin, acao: acaoNibs({ nf_gerada: true }, 'feito.'), titulo: 'Gerar a nota da NIBS', quando: diaMes > 15 ? 'Passou do dia 15' : 'Dias 11 e 12', area: 'Dinheiro', grupo: diaMes > 15 ? 'late' : 'today' })
+    else if (nibsRow.nf_gerada && !nibsRow.nf_enviada) add({ key: 'n2', href: fin, acao: acaoNibs({ nf_enviada: true }, 'feito.'), titulo: 'Enviar a nota da NIBS', quando: diaMes > 15 ? 'Passou do dia 15' : 'Antes do dia 15', area: 'Dinheiro', grupo: diaMes > 15 ? 'late' : 'today' })
+    else if (nibsRow.nf_enviada) add({ key: 'n3', href: fin, acao: acaoNibs({ pago: true, data_pagamento: hoje }, 'marcado como pago.'), titulo: hoje > limitePag ? 'NIBS ainda não pagou' : 'Aguardando pagamento da NIBS', quando: 'Até ' + formatDate(limitePag, 'dd/MM'), area: 'Dinheiro', grupo: hoje > limitePag ? 'late' : 'wait' })
   }
-  if (!dasRow.pago && diaMes >= 10) add({ key: 'das', href: fin, titulo: 'DAS do MEI', quando: diaMes > 20 ? 'Venceu dia 20' : 'Vence dia 20', area: 'Dinheiro', grupo: diaMes > 20 ? 'late' : 'week' })
+  if (!dasRow.pago && diaMes >= 10) add({ key: 'das', href: fin, acao: acaoDas(true), titulo: 'DAS do MEI', quando: diaMes > 20 ? 'Venceu dia 20' : 'Vence dia 20', area: 'Dinheiro', grupo: diaMes > 20 ? 'late' : 'week' })
 
   // Contratos
   ;(clientes || []).forEach((c: any) => {
@@ -138,23 +166,41 @@ export default async function DashboardPage() {
     if (d >= 0 && d <= 30) add({ key: 'c' + c.id, href: '/dashboard/clientes/' + c.id, cor: c.cor, titulo: 'Contrato de ' + c.nome + ' termina', quando: formatDate(c.data_fim_contrato, 'dd/MM') + ' · ' + d + ' dia(s)', area: 'Clientes', grupo: 'week' })
   })
 
-  // Tarefas cadastradas (essas têm quadradinho)
+  // Tarefas cadastradas
+  const acaoTarefa = (t: any, para: string): Acao => ({ tabela: 'tarefas', id: t.id, feito: { status: para }, volta: { status: t.status }, aviso: para === 'concluida' ? 'feito.' : 'reaberta.' })
   ;so(tarefasAbertas).forEach((t: any) => {
     const p = t.prazo ? String(t.prazo).slice(0, 10) : null
     const grupo: ItemLista['grupo'] = !p ? 'wait' : p < hoje ? 'late' : p === hoje ? 'today' : p <= daqui7 ? 'week' : 'wait'
     add({
-      key: 't' + t.id, tarefaId: t.id, cor: t.clientes?.cor, grupo,
+      key: 't' + t.id, acao: acaoTarefa(t, 'concluida'), href: '/dashboard/tarefas', cor: t.clientes?.cor, grupo,
       titulo: (t.clientes?.nome ? t.clientes.nome + ' · ' : '') + t.titulo,
       quando: p ? formatDate(p, 'dd/MM') : 'Sem prazo', area: 'Tarefa',
     })
   })
 
   itens.sort((a, b) => ORDEM[a.grupo] - ORDEM[b.grupo])
-  const concluidas: ItemLista[] = so(tarefasFeitas).map((t: any) => ({
-    key: 'tf' + t.id, tarefaId: t.id, cor: t.clientes?.cor, grupo: 'week' as const,
-    titulo: (t.clientes?.nome ? t.clientes.nome + ' · ' : '') + t.titulo,
-    quando: t.prazo ? formatDate(String(t.prazo).slice(0, 10), 'dd/MM') : 'Sem prazo', area: 'Tarefa',
-  }))
+
+  // Concluídas: o que foi resolvido neste mês, de qualquer página. O ✓ reabre.
+  const doMes = (d: any) => String(d || '').slice(0, 7) === ym
+  const concluidas: ItemLista[] = [
+    ...so(posts).filter((p: any) => ['publicado', 'postado', 'concluido'].includes(p.status_interno) && doMes(p.data_publicacao)).map((p: any) => ({
+      key: 'pf' + p.id, href: '/dashboard/kanban?post=' + p.id, cor: p.clientes?.cor, grupo: 'week' as const, titulo: nome(p) + ' · ' + p.titulo,
+      quando: 'Publicado, ' + formatDate(dia(p), 'dd/MM'), area: 'Conteúdo',
+      acao: { tabela: 'posts' as const, id: p.id, feito: { status_interno: 'aprovado' }, volta: { status_interno: p.status_interno }, aviso: 'voltou pra aprovado.' },
+    })),
+    ...so(pagamentos).filter((p: any) => p.status === 'pago' && doMes(p.data_pagamento || p.vencimento)).map((p: any) => ({
+      key: 'pgf' + p.id, href: fin, cor: p.clientes?.cor, grupo: 'week' as const, titulo: (p.clientes?.nome || 'Cliente') + ' · ' + formatCurrency(p.valor),
+      quando: 'Pago' + (p.data_pagamento ? ' em ' + formatDate(p.data_pagamento, 'dd/MM') : ''), area: 'Dinheiro',
+      acao: { tabela: 'pagamentos' as const, id: p.id, feito: { status: 'pendente', data_pagamento: null }, volta: { status: 'pago', data_pagamento: p.data_pagamento || null }, aviso: 'reaberto.' },
+    })),
+    ...(nibsRow.pago ? [{ key: 'nf', href: fin, grupo: 'week' as const, titulo: 'NIBS de ' + nomeMes(ym), quando: 'Nota e pagamento', area: 'Dinheiro', acao: acaoNibs({ pago: false, data_pagamento: null }, 'pagamento reaberto.') }] : []),
+    ...(dasRow.pago ? [{ key: 'dasf', href: fin, grupo: 'week' as const, titulo: 'DAS de ' + nomeMes(ym), quando: 'Pago', area: 'Dinheiro', acao: acaoDas(false) }] : []),
+    ...so(tarefasFeitas).map((t: any) => ({
+      key: 'tf' + t.id, acao: acaoTarefa(t, 'pendente'), href: '/dashboard/tarefas', cor: t.clientes?.cor, grupo: 'week' as const,
+      titulo: (t.clientes?.nome ? t.clientes.nome + ' · ' : '') + t.titulo,
+      quando: t.prazo ? formatDate(String(t.prazo).slice(0, 10), 'dd/MM') : 'Sem prazo', area: 'Tarefa',
+    })),
+  ]
 
   const nLate = itens.filter(i => i.grupo === 'late').length
   const nToday = itens.filter(i => i.grupo === 'today').length
@@ -182,7 +228,7 @@ export default async function DashboardPage() {
   const postsSemana = (d: Date) => so(posts).filter((p: any) => String(p.data_publicacao).slice(0, 10) === format(d, 'yyyy-MM-dd') && !['publicado', 'postado'].includes(p.status_interno))
   const tarefasSemana = (d: Date) => so(tarefasAbertas).filter((t: any) => t.prazo && String(t.prazo).slice(0, 10) === format(d, 'yyyy-MM-dd'))
   const listaMes = so(postsMes).filter((p: any) => String(p.data_publicacao).slice(0, 7) === ym).sort((x: any, y: any) => String(x.data_publicacao).localeCompare(String(y.data_publicacao)))
-  const docsEsperando = so(docs).filter((d: any) => d.status_aprovacao === 'aguardando')
+  const docsEsperando = so(docs).filter((d: any) => situacaoDoc(d) === 'esperando')
 
   const CSS = [
     '.hm{font-family:"Bricolage Grotesque",sans-serif;color:#2B1218}',
@@ -203,12 +249,12 @@ export default async function DashboardPage() {
   ].join('\n')
 
   const cap1 = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
-  const dataExtenso = cap1(formatDate(new Date().toISOString(), "EEEE, d 'de' MMMM"))
+  const dataExtenso = cap1(formatDate(hojeD, "EEEE, d 'de' MMMM"))
   const faixaSemana = formatDate(hojeD, 'd') + ' a ' + formatDate(addDays(hojeD, 6), "d 'de' MMMM")
 
   return (
     <div className="hm">
-      <style>{CSS}</style>
+      <style dangerouslySetInnerHTML={{ __html: CSS }} />
 
       <section className="px-4 lg:px-12 pt-6 lg:pt-10 pb-[56px] lg:pb-[72px]" style={{ background: '#5A1A2B', color: '#F1E6D2', borderRadius: '0 0 40px 40px' }}>
         <p style={{ margin: '0 0 8px', fontSize: 15, color: '#F5CFC8', textAlign: 'center' }}>{dataExtenso}</p>
@@ -234,7 +280,7 @@ export default async function DashboardPage() {
         <div id="tarefas" style={{ display: 'flex', flexWrap: 'wrap', gap: 24 }}>
           <div className="hm-card" style={{ flex: '1 1 480px', minWidth: 0 }}>
             <h2 className="hm-h2 font-display">O que tem que fazer</h2>
-            <p className="hm-sub">Tarefas, posts, prazos e o que falta produzir, numa lista só. Clique no quadradinho pra marcar como feito.</p>
+            <p className="hm-sub">Tarefas, posts, prazos e o que falta produzir, numa lista só. O quadradinho marca como feito e vale em todas as páginas. O título abre o item.</p>
             <div style={{ marginBottom: 14 }}>
               <CapturaRapida clientes={(clientes || []).map((c: any) => ({ id: c.id, nome: c.nome, cor: c.cor }))} />
             </div>

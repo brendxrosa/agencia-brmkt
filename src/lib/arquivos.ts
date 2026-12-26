@@ -6,7 +6,8 @@ export async function enviarArquivo(arquivo: File, pasta: string): Promise<strin
   const nome = arquivo.name
     .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
     .replace(/[^a-zA-Z0-9._-]+/g, '-').replace(/-+/g, '-').slice(-80)
-  const caminho = `${pasta}/${Date.now()}-${nome}`
+  // Pedaço aleatório no caminho: contrato e boleto não podem ter endereço fácil de adivinhar.
+  const caminho = `${pasta}/${crypto.randomUUID()}/${Date.now()}-${nome}`
   const { error } = await supabase.storage.from('docs').upload(caminho, arquivo, { contentType: arquivo.type || undefined })
   if (error) {
     throw new Error(/size|large/i.test(error.message)

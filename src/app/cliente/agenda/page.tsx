@@ -1,4 +1,5 @@
 'use client'
+import dynamic from 'next/dynamic'
 import { clienteDoPortal } from '@/lib/portal'
 
 import { useEffect, useState } from 'react'
@@ -51,7 +52,7 @@ function Modal({ open, onClose, children }: { open: boolean; onClose: () => void
 // Status do dia baseado nos eventos
 type DiaStatus = 'livre' | 'parcial' | 'ocupado' | 'bloqueado' | 'fora_horario'
 
-export default function ClienteAgendaPage() {
+function ClienteAgendaPage() {
   const supabase = createClient()
   const [clienteId, setClienteId] = useState('')
   const [userId, setUserId] = useState('')
@@ -506,3 +507,6 @@ export default function ClienteAgendaPage() {
     </div>
   )
 }
+
+// Só no navegador: montada no servidor, a página guardava o "hoje" do dia da publicação.
+export default dynamic(() => Promise.resolve(ClienteAgendaPage), { ssr: false })

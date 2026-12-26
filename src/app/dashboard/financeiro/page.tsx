@@ -1,45 +1,33 @@
 'use client'
+import dynamic from 'next/dynamic'
 
 import { useEffect, useState } from 'react'
 import { createClient } from '@/lib/supabase/client'
-import { type Pagamento } from '@/types'
 import { formatCurrency, formatDate, cn } from '@/lib/utils'
-import { Plus, X, DollarSign, AlertCircle, CheckCircle, Clock, Send, TrendingUp, TrendingDown } from 'lucide-react'
+import { MESES, situacaoPag, somaMes } from '@/lib/pagamentos'
+import EditarPagamento from '@/components/financeiro/EditarPagamento'
+import GerarMeses from '@/components/financeiro/GerarMeses'
+import { Plus, X, DollarSign, AlertCircle, CheckCircle, Clock, TrendingUp } from 'lucide-react'
 
-function Modal({ open, onClose, children }: { open: boolean; onClose: () => void; children: React.ReactNode }) {
-  if (!open) return null
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-      <div className="absolute inset-0 bg-black/40 backdrop-blur-sm" onClick={onClose} />
-      <div className="relative bg-white rounded-3xl shadow-modal w-full max-w-lg animate-slide-up max-h-[90vh] overflow-y-auto">
-        {children}
-      </div>
-    </div>
-  )
-}
-
-const MESES = ['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro']
-
-export default function FinanceiroPage() {
+function FinanceiroPage() {
   const supabase = createClient()
   const [pagamentos, setPagamentos] = useState<any[]>([])
   const [clientes, setClientes] = useState<any[]>([])
   const [loading, setLoading] = useState(true)
-  const [modalAberto, setModalAberto] = useState(false)
+  const [editando, setEditando] = useState<any>(null) // {} = novo
+  const [gerando, setGerando] = useState(false)
+  const [filtroCliente, setFiltroCliente] = useState('')
+  const [aviso, setAviso] = useState('')
+  const [erro, setErro] = useState('')
   const [filtroStatus, setFiltroStatus] = useState('todos')
   const [cobrando, setCobrando] = useState<string | null>(null)
   const [userId, setUserId] = useState('')
   const [userName, setUserName] = useState('')
-  const [salvando, setSalvando] = useState(false)
   const [periodo, setPeriodo] = useState('mes')
   const [mesSel, setMesSel] = useState(new Date().toLocaleDateString('en-CA', { timeZone: 'America/Bahia' }).slice(0, 7))
   const [nibs, setNibs] = useState<any[]>([])
   const [das, setDas] = useState<any[]>([])
   const [nibsAberto, setNibsAberto] = useState(false)
-  const [form, setForm] = useState({
-    cliente_id: '', valor: '', mes_referencia: '',
-    vencimento: '', status: 'pendente' as Pagamento['status'], observacoes: ''
-  })
 
   async function carregar() {
     const { data: { user } } = await supabase.auth.getUser()
@@ -49,7 +37,7 @@ export default function FinanceiroPage() {
       if (profile) setUserName(profile.nome)
     }
     const [{ data: p }, { data: c }] = await Promise.all([
-      supabase.from('pagamentos').select('*, clientes(nome, cor, id, email)').order('vencimento', { ascending: false }),
+      supabase.from('pagamentos').select('*, clientes(nome, cor, id, email, telefone)').order('vencimento', { ascending: false }),
       supabase.from('clientes').select('id, nome, valor_mensal, dia_vencimento').eq('status', 'ativo').order('nome')
     ])
     setPagamentos(p || [])
@@ -62,31 +50,19 @@ export default function FinanceiroPage() {
 
   useEffect(() => { carregar() }, [])
 
-  async function salvar() {
-    if (!form.cliente_id || !form.valor || !form.vencimento) return alert('Cliente, valor e vencimento são obrigatórios!')
-    setSalvando(true)
-    await supabase.from('pagamentos').insert({
-      cliente_id: form.cliente_id,
-      valor: Number(form.valor),
-      mes_referencia: form.mes_referencia || null,
-      vencimento: form.vencimento,
-      status: form.status,
-      observacoes: form.observacoes || null,
-    })
-    setSalvando(false)
-    setModalAberto(false)
-    setForm({ cliente_id: '', valor: '', mes_referencia: '', vencimento: '', status: 'pendente', observacoes: '' })
-    carregar()
-  }
+  useEffect(() => { if (!aviso) return; const t = setTimeout(() => setAviso(''), 6000); return () => clearTimeout(t) }, [aviso])
 
-  async function marcarPago(id: string) {
-    await supabase.from('pagamentos').update({ status: 'pago', data_pagamento: new Date().toISOString().split('T')[0] }).eq('id', id)
-    carregar()
+  async function mudar(id: string, dados: any, ok: string) {
+    setErro('')
+    const { error } = await supabase.from('pagamentos').update(dados).eq('id', id)
+    if (error) return setErro('Não consegui salvar: ' + error.message)
+    setAviso(ok); carregar()
   }
-
-  async function marcarAtrasado(id: string) {
-    await supabase.from('pagamentos').update({ status: 'atrasado' }).eq('id', id)
-    carregar()
+  const marcarPago = (id: string) => mudar(id, { status: 'pago', data_pagamento: hojeStr }, 'Marcado como pago. A cliente já vê.')
+  const reabrir = (id: string) => mudar(id, { status: 'pendente', data_pagamento: null }, 'Pagamento reaberto.')
+  const naoRecebi = (p: any) => {
+    if (confirm(`Voltar ${p.mes_referencia || 'esse mês'} pra em aberto? A cliente vai ver que o pagamento não foi confirmado.`))
+      mudar(p.id, { cliente_informou_em: null }, 'Voltou pra em aberto no portal da cliente.')
   }
 
   async function excluir(id: string) {
@@ -130,6 +106,17 @@ export default function FinanceiroPage() {
     alert(novos.length + ' mensalidade(s) criada(s) para ' + mes + ', já com o vencimento de cada contrato.')
   }
 
+  // Mensagem pronta, já com o caminho do boleto e dos links no portal
+  function cobrarNoWhats(pag: any) {
+    let tel = String(pag.clientes?.telefone || '').replace(/\D/g, '')
+    if (tel.length === 10 || tel.length === 11) tel = '55' + tel
+    const base = process.env.NEXT_PUBLIC_APP_URL || window.location.origin
+    const passou = efetivo(pag) === 'atrasado'
+    const texto = 'Oi, ' + String(pag.clientes?.nome || '').trim() + '! Tudo bem? Passando pra lembrar da mensalidade de ' + (pag.mes_referencia || 'este mês') + ', de ' + formatCurrency(pag.valor)
+      + (passou ? ', que venceu em ' : ', com vencimento em ') + formatDate(pag.vencimento, 'dd/MM') + '.\nO boleto e o link estão no seu portal: ' + base + '/cliente/docs?aba=financeiro\nSe já pagou, é só me avisar por lá mesmo 💛'
+    return 'https://wa.me/' + tel + '?text=' + encodeURIComponent(texto)
+  }
+
   async function copiarCobranca(pag: any) {
     const msg = 'Oi, ' + (pag.clientes?.nome || '') + '! Tudo bem? Passando pra lembrar da mensalidade de ' + (pag.mes_referencia || 'este mês') + ', no valor de ' + formatCurrency(pag.valor) + ', com vencimento em ' + formatDate(pag.vencimento) + '. Qualquer dúvida é só me chamar!'
     try { await navigator.clipboard.writeText(msg); alert('Mensagem copiada. É só colar no WhatsApp.') }
@@ -137,19 +124,20 @@ export default function FinanceiroPage() {
   }
 
   const hojeStr = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Bahia' })
-  const efetivo = (p: any) => (p.status === 'pendente' && p.vencimento && String(p.vencimento).slice(0, 10) < hojeStr) ? 'atrasado' : p.status
+  const efetivo = (p: any): string => situacaoPag(p, hojeStr)
   const ymHoje = hojeStr.slice(0, 7)
-  const somaMes = (ym: string, n: number) => { const [a, m] = ym.split('-').map(Number); const d = new Date(a, m - 1 + n, 1); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') }
-  const ini = periodo === 'tudo' ? '0000-00' : periodo === '3m' ? somaMes(ymHoje, -2) : periodo === '12m' ? somaMes(ymHoje, -11) : periodo === 'custom' ? mesSel : ymHoje
-  const fim = periodo === 'custom' ? mesSel : ymHoje
+  const ini = periodo === 'tudo' ? '0000-00' : periodo === 'prox' ? ymHoje : periodo === '3m' ? somaMes(ymHoje, -2) : periodo === '12m' ? somaMes(ymHoje, -11) : periodo === 'custom' ? mesSel : ymHoje
+  const fim = periodo === 'custom' ? mesSel : periodo === 'prox' || periodo === 'tudo' ? '9999-12' : ymHoje
   const noPeriodo = (d: any) => { const m = String(d || '').slice(0, 7); return !!m && m >= ini && m <= fim }
-  const rotuloPeriodo = periodo === 'mes' ? 'este mês' : periodo === '3m' ? 'últimos 3 meses' : periodo === '12m' ? 'últimos 12 meses' : periodo === 'tudo' ? 'todo o período' : 'o mês escolhido'
+  const rotuloPeriodo = periodo === 'mes' ? 'este mês' : periodo === '3m' ? 'últimos 3 meses' : periodo === '12m' ? 'últimos 12 meses' : periodo === 'prox' ? 'deste mês em diante' : periodo === 'tudo' ? 'todo o período' : 'o mês escolhido'
   const dataRecebido = (p: any) => p.data_pagamento || p.vencimento
   const nibsPagos = nibs.filter(r => r.pago && noPeriodo(r.data_pagamento || (r.mes + '-15')))
   const filtrados = pagamentos
-    .filter(p => noPeriodo(p.vencimento) || efetivo(p) === 'atrasado')
+    .filter(p => noPeriodo(p.vencimento) || ['atrasado', 'avisou'].includes(efetivo(p)))
     .filter(p => filtroStatus === 'todos' || efetivo(p) === filtroStatus)
-  const totalPendente = pagamentos.filter(p => efetivo(p) === 'pendente' && noPeriodo(p.vencimento)).reduce((s, p) => s + (p.valor || 0), 0)
+    .filter(p => !filtroCliente || p.cliente_id === filtroCliente)
+    .sort((a, b) => String(a.vencimento).localeCompare(String(b.vencimento)) * (periodo === 'prox' ? 1 : -1))
+  const totalPendente = pagamentos.filter(p => ['pendente', 'avisou'].includes(efetivo(p)) && noPeriodo(p.vencimento)).reduce((s, p) => s + (p.valor || 0), 0)
   const totalAtrasado = pagamentos.filter(p => efetivo(p) === 'atrasado').reduce((s, p) => s + (p.valor || 0), 0)
   const recebidoClientes = pagamentos.filter(p => p.status === 'pago' && noPeriodo(dataRecebido(p))).reduce((s, p) => s + (p.valor || 0), 0)
   const recebidoNibs = nibsPagos.reduce((s, r) => s + (Number(r.valor) || 0), 0)
@@ -287,31 +275,35 @@ export default function FinanceiroPage() {
   const STATUS_CONFIG: Record<string, { label: string; cor: string; icon: any }> = {
     pendente: { label: 'Pendente', cor: 'bg-orange-100 text-orange-700', icon: Clock },
     pago: { label: 'Pago', cor: 'bg-emerald-100 text-emerald-700', icon: CheckCircle },
+    avisou: { label: 'Cliente disse que pagou', cor: 'bg-blue-100 text-blue-800', icon: AlertCircle },
     atrasado: { label: 'Atrasado', cor: 'bg-red-100 text-red-700', icon: AlertCircle },
     cancelado: { label: 'Cancelado', cor: 'bg-gray-100 text-gray-600', icon: X },
   }
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="page-title">Financeiro</h1>
           <p className="text-gray-500 text-sm mt-1">{pagamentos.length} lançamento(s)</p>
         </div>
         <div className="flex gap-2">
-          <button onClick={gerarPagamentosMes} className="btn-secondary flex items-center gap-2 text-sm">
-            <TrendingUp size={15} /> Gerar mês
+          <button onClick={() => setGerando(true)} className="btn-secondary flex items-center gap-2 text-sm">
+            <TrendingUp size={15} /> Gerar meses
           </button>
-          <button onClick={() => setModalAberto(true)} className="btn-primary flex items-center gap-2">
+          <button onClick={() => setEditando({})} className="btn-primary flex items-center gap-2">
             <Plus size={16} /> Novo
           </button>
         </div>
       </div>
 
+      {aviso && <p className="bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-xl px-4 py-3 text-sm" role="status">{aviso}</p>}
+      {erro && <p className="bg-red-50 border border-red-200 text-red-700 rounded-xl px-4 py-3 text-sm" role="alert">{erro}</p>}
+
       {/* Período */}
       <div className="flex flex-wrap items-center gap-2">
-        <div className="flex gap-1 bg-creme rounded-xl p-1 w-fit">
-          {[['mes','Este mês'],['3m','3 meses'],['12m','12 meses'],['tudo','Tudo'],['custom','Escolher mês']].map(([v,l]) => (
+        <div className="flex flex-wrap gap-1 bg-creme rounded-xl p-1 w-fit">
+          {[['mes','Este mês'],['prox','Próximos'],['3m','3 meses'],['12m','12 meses'],['tudo','Tudo'],['custom','Escolher mês']].map(([v,l]) => (
             <button key={v} onClick={() => setPeriodo(v)}
               className={cn('px-3 py-1.5 rounded-lg text-sm font-medium transition-all',
                 periodo === v ? 'bg-papel shadow-card text-vinho' : 'text-gray-500 hover:text-gray-700')}>
@@ -402,14 +394,20 @@ export default function FinanceiroPage() {
       )}
 
       {/* Filtros */}
-      <div className="flex gap-1 bg-creme rounded-xl p-1 w-fit">
-        {[['todos','Todos'],['pendente','Pendentes'],['atrasado','Atrasados'],['pago','Pagos']].map(([v,l]) => (
+      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-wrap gap-1 bg-creme rounded-xl p-1 w-fit">
+        {[['todos','Todos'],['pendente','Pendentes'],['avisou','Pra confirmar'],['atrasado','Atrasados'],['pago','Pagos']].map(([v,l]) => (
           <button key={v} onClick={() => setFiltroStatus(v)}
             className={cn('px-3 py-1.5 rounded-lg text-sm font-medium transition-all',
               filtroStatus === v ? 'bg-white shadow-card text-vinho' : 'text-gray-500 hover:text-gray-700')}>
             {l}
           </button>
         ))}
+      </div>
+      <select className="input w-auto" aria-label="Cliente" value={filtroCliente} onChange={e => setFiltroCliente(e.target.value)}>
+        <option value="">Todas as clientes</option>
+        {clientes.map(c => <option key={c.id} value={c.id}>{c.nome}</option>)}
+      </select>
       </div>
 
       {loading ? (
@@ -425,61 +423,52 @@ export default function FinanceiroPage() {
             const config = STATUS_CONFIG[efetivo(pag)] || STATUS_CONFIG.pendente
             const Icon = config.icon
             return (
-              <div key={pag.id} className="card flex items-center gap-4 group">
-                <div className="w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0"
-                  style={{ backgroundColor: (pag.clientes?.cor || '#6B0F2A') + '20' }}>
-                  <DollarSign size={18} style={{ color: pag.clientes?.cor || '#6B0F2A' }} />
-                </div>
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center gap-2">
-                    <p className="font-semibold text-gray-800">{pag.clientes?.nome || 'Cliente'}</p>
-                    <span className={cn('badge text-xs flex items-center gap-1', config.cor)}>
-                      <Icon size={10} /> {config.label}
-                    </span>
-                    <button onClick={() => alternarFaturaEnviada(pag)}
-                      className={cn('text-xs px-2 py-0.5 rounded-full border transition-all', pag.fatura_enviada ? 'bg-lima text-vinho border-vinho/30 font-semibold' : 'bg-papel text-gray-400 border-vinho/15 hover:bg-rosa-pale')}>
-                      {pag.fatura_enviada ? '✓ Fatura enviada' : 'Fatura não enviada'}
-                    </button>
+              <div key={pag.id} className="card space-y-3">
+                <div className="flex items-start gap-3">
+                  <div className="w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0"
+                    style={{ backgroundColor: (pag.clientes?.cor || '#6B0F2A') + '20' }}>
+                    <DollarSign size={18} style={{ color: pag.clientes?.cor || '#6B0F2A' }} />
                   </div>
-                  <p className="text-xs text-gray-400 mt-0.5">
-                    {pag.mes_referencia && `${pag.mes_referencia} · `}
-                    Vence {formatDate(pag.vencimento)}
-                    {pag.observacoes && ` · ${pag.observacoes}`}
-                  </p>
+                  <div className="flex-1 min-w-0">
+                    <p className="font-semibold text-gray-800">{pag.clientes?.nome || 'Cliente'}{pag.mes_referencia ? ' · ' + pag.mes_referencia : ''}</p>
+                    <p className="text-[13px] text-gray-600">Vence {formatDate(pag.vencimento)}{pag.observacoes && ` · ${pag.observacoes}`}</p>
+                    <div className="flex flex-wrap items-center gap-1.5 mt-1.5">
+                      <span className={cn('badge text-xs flex items-center gap-1', config.cor)}><Icon size={10} /> {config.label}</span>
+                      {pag.status !== 'pago' && (
+                        <button onClick={() => setEditando(pag)} className={cn('badge text-xs', pag.boleto_arquivo || pag.boleto_link || pag.link_pagamento ? 'bg-emerald-100 text-emerald-800' : 'bg-gray-100 text-gray-700')}>
+                          {[(pag.boleto_arquivo || pag.boleto_link) && 'Boleto ✓', pag.link_pagamento && 'Link ✓'].filter(Boolean).join(' · ') || 'Sem boleto nem link'}
+                        </button>
+                      )}
+                      <button onClick={() => alternarFaturaEnviada(pag)}
+                        className={cn('text-xs px-2 py-0.5 rounded-full border transition-all', pag.fatura_enviada ? 'bg-lima text-vinho border-vinho/30 font-semibold' : 'bg-papel text-gray-500 border-vinho/15 hover:bg-rosa-pale')}>
+                        {pag.fatura_enviada ? '✓ Fatura enviada' : 'Fatura não enviada'}
+                      </button>
+                    </div>
+                  </div>
+                  <p className="font-bold text-gray-800 flex-shrink-0">{formatCurrency(pag.valor)}</p>
                 </div>
-                <p className="font-bold text-gray-800 flex-shrink-0">{formatCurrency(pag.valor)}</p>
-                <div className="flex gap-1 items-center opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-all">
-                  {pag.status === 'pago' && (
-                    <>
-                      <button onClick={() => reciboPag(pag)} className="text-xs bg-creme text-gray-700 px-2.5 py-1.5 rounded-xl hover:bg-rosa-pale transition-all">Recibo</button>
-                      <button onClick={() => emailRecibo(pag)} className="text-xs bg-creme text-gray-700 px-2.5 py-1.5 rounded-xl hover:bg-rosa-pale transition-all">E-mail</button>
-                    </>
-                  )}
-                  {pag.status !== 'pago' && (
-                    <button onClick={() => faturaPag(pag)} className="text-xs bg-creme text-gray-700 px-2.5 py-1.5 rounded-xl hover:bg-rosa-pale transition-all">Fatura</button>
-                  )}
-                  <button onClick={() => gerarNotaPag(pag)} className="text-xs bg-creme text-gray-700 px-2.5 py-1.5 rounded-xl hover:bg-rosa-pale transition-all">Nota</button>
-                  {pag.status !== 'pago' && (
-                    <button onClick={() => copiarCobranca(pag)}
-                      className="text-xs bg-creme text-gray-700 px-2.5 py-1.5 rounded-xl hover:bg-rosa-pale transition-all">
-                      Copiar cobrança
-                    </button>
-                  )}
-                  {pag.status !== 'pago' && (
-                    <button onClick={() => marcarPago(pag.id)}
-                      className="text-xs bg-emerald-50 text-emerald-700 px-2.5 py-1.5 rounded-xl hover:bg-emerald-100 transition-all">
-                      Pago ✓
-                    </button>
-                  )}
-                  {pag.status === 'pendente' && (
-                    <button onClick={() => enviarCobranca(pag)} disabled={cobrando === pag.id}
-                      className="btn-ghost p-1.5" title="Enviar cobrança">
-                      <Send size={14} />
-                    </button>
-                  )}
-                  <button onClick={() => excluir(pag.id)} className="text-gray-300 hover:text-red-500 p-1.5 transition-colors">
-                    <X size={14} />
-                  </button>
+                {efetivo(pag) === 'avisou' && (
+                  <p className="bg-blue-50 text-blue-900 rounded-xl px-3 py-2 text-sm">Avisou em {formatDate(pag.cliente_informou_em, 'dd/MM')} que já pagou.{' '}
+                    {pag.comprovante_url && <a href={pag.comprovante_url} target="_blank" rel="noopener noreferrer" className="underline mr-2">Ver comprovante</a>}
+                    <button onClick={() => naoRecebi(pag)} className="underline">Não recebi</button></p>
+                )}
+                <div className="flex flex-wrap gap-1.5 items-center">
+                  {pag.status !== 'pago' && <>
+                    <button onClick={() => marcarPago(pag.id)} className="text-xs bg-emerald-700 text-white px-3 py-2 rounded-xl hover:bg-emerald-800 transition-all">{efetivo(pag) === 'avisou' ? 'Confirmar pagamento' : 'Marcar como pago'}</button>
+                    <button onClick={() => setEditando(pag)} className="text-xs bg-creme text-gray-700 px-3 py-2 rounded-xl hover:bg-rosa-pale transition-all no-underline">Boleto e links</button>
+                    <a href={cobrarNoWhats(pag)} target="_blank" rel="noopener noreferrer" className="text-xs bg-creme text-gray-700 px-3 py-2 rounded-xl hover:bg-rosa-pale transition-all no-underline">Lembrar no WhatsApp</a>
+                    <button onClick={() => copiarCobranca(pag)} className="text-xs bg-creme text-gray-700 px-3 py-2 rounded-xl hover:bg-rosa-pale transition-all no-underline">Copiar cobrança</button>
+                    <button onClick={() => enviarCobranca(pag)} disabled={cobrando === pag.id} className="text-xs bg-creme text-gray-700 px-3 py-2 rounded-xl hover:bg-rosa-pale transition-all no-underline">Mandar no chat</button>
+                    <button onClick={() => faturaPag(pag)} className="text-xs bg-creme text-gray-700 px-3 py-2 rounded-xl hover:bg-rosa-pale transition-all no-underline">Fatura</button>
+                  </>}
+                  {pag.status === 'pago' && <>
+                    <button onClick={() => reciboPag(pag)} className="text-xs bg-creme text-gray-700 px-3 py-2 rounded-xl hover:bg-rosa-pale transition-all no-underline">Recibo</button>
+                    <button onClick={() => emailRecibo(pag)} className="text-xs bg-creme text-gray-700 px-3 py-2 rounded-xl hover:bg-rosa-pale transition-all no-underline">E-mail</button>
+                    <button onClick={() => setEditando(pag)} className="text-xs bg-creme text-gray-700 px-3 py-2 rounded-xl hover:bg-rosa-pale transition-all no-underline">Editar</button>
+                    <button onClick={() => reabrir(pag.id)} className="text-xs bg-creme text-gray-700 px-3 py-2 rounded-xl hover:bg-rosa-pale transition-all no-underline">Reabrir</button>
+                  </>}
+                  <button onClick={() => gerarNotaPag(pag)} className="text-xs bg-creme text-gray-700 px-3 py-2 rounded-xl hover:bg-rosa-pale transition-all no-underline">Nota</button>
+                  <button onClick={() => excluir(pag.id)} aria-label="Excluir lançamento" className="text-gray-400 hover:text-red-600 p-2 ml-auto"><X size={14} /></button>
                 </div>
               </div>
             )
@@ -487,68 +476,13 @@ export default function FinanceiroPage() {
         </div>
       )}
 
-      <Modal open={modalAberto} onClose={() => setModalAberto(false)}>
-        <div className="p-6">
-          <div className="flex items-center justify-between mb-6">
-            <h2 className="font-display text-xl font-semibold text-vinho">Novo lançamento</h2>
-            <button onClick={() => setModalAberto(false)} className="btn-ghost p-2"><X size={18} /></button>
-          </div>
-          <div className="space-y-4">
-            <div>
-              <label className="label">Cliente *</label>
-              <select className="input" value={form.cliente_id} onChange={e => {
-                const c = clientes.find(x => x.id === e.target.value)
-                setForm(f => ({ ...f, cliente_id: e.target.value, valor: c?.valor_mensal?.toString() || '' }))
-              }}>
-                <option value="">Selecione</option>
-                {clientes.map(c => <option key={c.id} value={c.id}>{c.nome}</option>)}
-              </select>
-            </div>
-            <div className="grid grid-cols-2 gap-4">
-              <div>
-                <label className="label">Valor *</label>
-                <input className="input" type="number" value={form.valor}
-                  onChange={e => setForm(f => ({ ...f, valor: e.target.value }))} placeholder="0,00" />
-              </div>
-              <div>
-                <label className="label">Vencimento *</label>
-                <input className="input" type="date" value={form.vencimento}
-                  onChange={e => setForm(f => ({ ...f, vencimento: e.target.value }))} />
-              </div>
-            </div>
-            <div>
-              <label className="label">Mês de referência</label>
-              <input className="input" value={form.mes_referencia}
-                onChange={e => setForm(f => ({ ...f, mes_referencia: e.target.value }))}
-                placeholder="Ex: Junho 2026" />
-            </div>
-            <div>
-              <label className="label">Status</label>
-              <div className="flex gap-2">
-                {(['pendente','pago','atrasado'] as const).map(s => (
-                  <button key={s} onClick={() => setForm(f => ({ ...f, status: s }))}
-                    className={cn('flex-1 py-2 rounded-xl text-sm font-medium capitalize transition-all',
-                      form.status === s ? 'bg-vinho text-white' : 'bg-creme text-gray-600')}>
-                    {s}
-                  </button>
-                ))}
-              </div>
-            </div>
-            <div>
-              <label className="label">Observações</label>
-              <input className="input" value={form.observacoes}
-                onChange={e => setForm(f => ({ ...f, observacoes: e.target.value }))}
-                placeholder="Nota fiscal, parcela, etc..." />
-            </div>
-            <div className="flex gap-3 pt-2 pb-2">
-              <button onClick={() => setModalAberto(false)} className="btn-secondary flex-1">Cancelar</button>
-              <button onClick={salvar} disabled={salvando} className="btn-primary flex-1 justify-center">
-                {salvando ? 'Salvando...' : 'Salvar'}
-              </button>
-            </div>
-          </div>
-        </div>
-      </Modal>
+      {editando && <EditarPagamento pag={editando} clientes={clientes} onClose={() => setEditando(null)}
+        onSalvo={a => { setEditando(null); setAviso(a); carregar() }} />}
+      {gerando && <GerarMeses clientes={clientes} pagamentos={pagamentos} onClose={() => setGerando(false)}
+        onSalvo={a => { setGerando(false); setAviso(a); setPeriodo('prox'); setFiltroStatus('todos'); carregar() }} />}
     </div>
   )
 }
+
+// Só no navegador: montada no servidor, a página guardava o "hoje" do dia da publicação.
+export default dynamic(() => Promise.resolve(FinanceiroPage), { ssr: false })

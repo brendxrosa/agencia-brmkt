@@ -22,12 +22,12 @@ export function tipoDoc(tipo?: string | null) {
   return { label: label.charAt(0).toUpperCase() + label.slice(1), cor: 'bg-gray-100 text-gray-700' }
 }
 
-export type SituacaoDoc = 'ajuste' | 'esperando' | 'aprovado' | 'ver' | 'rascunho' | 'arquivado'
+export type SituacaoDoc = 'ajuste' | 'assinar' | 'esperando' | 'aprovado' | 'ver' | 'rascunho' | 'arquivado'
 
 // Uma situação só por documento, juntando o status e o "cliente vê"
-export function situacaoDoc(d: { status_aprovacao?: string | null; visivel_cliente?: boolean | null }): SituacaoDoc {
+export function situacaoDoc(d: { status_aprovacao?: string | null; visivel_cliente?: boolean | null; pede_assinatura?: boolean | null; assinado_cliente_em?: string | null }): SituacaoDoc {
   if (d.status_aprovacao === 'reprovado') return 'ajuste'
-  if (d.status_aprovacao === 'aguardando') return 'esperando'
+  if (d.status_aprovacao === 'aguardando') return d.pede_assinatura && d.assinado_cliente_em ? 'assinar' : 'esperando'
   if (d.status_aprovacao === 'aprovado') return 'aprovado'
   if (d.status_aprovacao === 'arquivado') return 'arquivado'
   return d.visivel_cliente ? 'ver' : 'rascunho'
@@ -35,6 +35,7 @@ export function situacaoDoc(d: { status_aprovacao?: string | null; visivel_clien
 
 export const SITUACOES: Record<SituacaoDoc, { label: string; aba: string; cor: string }> = {
   ajuste: { label: 'Cliente pediu ajuste', aba: 'Precisa de ajuste', cor: 'bg-red-100 text-red-700' },
+  assinar: { label: 'Cliente assinou, falta você', aba: 'Falta você assinar', cor: 'bg-lima text-lima-texto' },
   esperando: { label: 'Esperando a cliente', aba: 'Com a cliente', cor: 'bg-orange-100 text-orange-700' },
   aprovado: { label: 'Aprovado', aba: 'Aprovados', cor: 'bg-emerald-100 text-emerald-700' },
   ver: { label: 'Cliente só vê', aba: 'Só pra ver', cor: 'bg-blue-100 text-blue-700' },
@@ -43,3 +44,6 @@ export const SITUACOES: Record<SituacaoDoc, { label: string; aba: string; cor: s
 }
 
 export const PEDIU_AJUSTE = '✏️ Pediu ajuste: '
+
+// Serviço gratuito do governo pra assinar um PDF com a conta gov.br (prata ou ouro)
+export const ASSINAR_GOVBR = 'https://www.gov.br/governodigital/pt-br/identidade/assinatura-eletronica'

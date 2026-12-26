@@ -3,6 +3,7 @@
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
+import { situacaoDoc } from '@/lib/docs'
 import { cn } from '@/lib/utils'
 import {
   Calendar, CheckSquare, MessageCircle, HelpCircle, LogOut,
@@ -38,13 +39,13 @@ export default function ClienteNav({ profile }: { profile: any }) {
   useEffect(() => {
     async function contarPendentes() {
       if (!clienteInfo?.id) return
-      const [{ count: posts }, { count: docs }] = await Promise.all([
+      const [{ count: posts }, { data: docs }] = await Promise.all([
         supabase.from('posts').select('*', { count: 'exact', head: true })
           .eq('cliente_id', clienteInfo.id).in('status_interno', ['aguardando_cliente','aprovacao_arte']),
-        supabase.from('docs').select('*', { count: 'exact', head: true })
+        supabase.from('docs').select('*')
           .eq('cliente_id', clienteInfo.id).eq('status_aprovacao', 'aguardando')
       ])
-      setPendentes((posts || 0) + (docs || 0))
+      setPendentes((posts || 0) + (docs || []).filter(d => situacaoDoc(d) === 'esperando').length)
     }
     contarPendentes()
     const interval = setInterval(contarPendentes, 30000)

@@ -4,9 +4,10 @@ import { clienteDoPortal } from '@/lib/portal'
 import { useEffect, useState } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import { cn, formatDate } from '@/lib/utils'
-import { TIPOS_FINANCEIROS, tipoDoc } from '@/lib/docs'
+import { TIPOS_FINANCEIROS, situacaoDoc, tipoDoc } from '@/lib/docs'
 import DocCliente from '@/components/docs/DocCliente'
-import { FileText, ExternalLink, CreditCard, FileCheck, ChevronRight, FolderOpen, Search, X } from 'lucide-react'
+import PagamentoCliente from '@/components/financeiro/PagamentoCliente'
+import { FileText, ExternalLink, CreditCard, ChevronRight, FolderOpen, Search, X } from 'lucide-react'
 
 export default function ClienteDocsPage() {
   const supabase = createClient()
@@ -45,6 +46,8 @@ export default function ClienteDocsPage() {
   }
 
   useEffect(() => { carregar() }, [])
+  // Link de outras telas: /cliente/docs?aba=financeiro
+  useEffect(() => { if (new URLSearchParams(window.location.search).get('aba') === 'financeiro') setAba('financeiro') }, [])
 
   const financeiros = docs.filter(d => TIPOS_FINANCEIROS.includes(d.tipo))
   const comuns = docs.filter(d => !TIPOS_FINANCEIROS.includes(d.tipo))
@@ -56,14 +59,15 @@ export default function ClienteDocsPage() {
       <span className="flex-1 min-w-0">
         <span className="block text-sm font-medium text-gray-800 break-words">{doc.titulo}</span>
         <span className="block text-[13px] text-gray-600 mt-0.5">{tipoDoc(doc.tipo).label} · {formatDate(doc.updated_at, 'dd/MM/yyyy')}</span>
-        {doc.status_aprovacao === 'aguardando' && <span className="badge text-xs mt-1.5 inline-block bg-orange-100 text-orange-800">Esperando sua aprovação</span>}
+        {situacaoDoc(doc) === 'esperando' && <span className="badge text-xs mt-1.5 inline-block bg-orange-100 text-orange-800">{doc.pede_assinatura ? 'Esperando sua assinatura' : 'Esperando sua aprovação'}</span>}
+        {situacaoDoc(doc) === 'assinar' && <span className="badge text-xs mt-1.5 inline-block bg-blue-100 text-blue-700">Você assinou, falta a agência</span>}
         {doc.status_aprovacao === 'reprovado' && <span className="badge text-xs mt-1.5 inline-block bg-blue-100 text-blue-700">Em ajuste pela agência</span>}
       </span>
       <ChevronRight size={18} className="text-gray-400 flex-shrink-0" />
     </button>
   )
   const pagosMes = pagamentos.filter(p => p.status === 'pago')
-  const pendentes = pagamentos.filter(p => p.status === 'pendente' || p.status === 'atrasado')
+  const pendentes = pagamentos.filter(p => p.status !== 'pago').reverse() // o que vence primeiro vem antes
 
   return (
     <div className="space-y-5">
@@ -134,52 +138,15 @@ export default function ClienteDocsPage() {
           {aba === 'financeiro' && (
             <div className="space-y-4">
               {pendentes.length > 0 && (
-                <div className="space-y-2">
-                  <h3 className="section-title text-sm text-orange-600">⚠️ Pendente de pagamento</h3>
-                  {pendentes.map(pag => (
-                    <div key={pag.id} className="card border-l-4 border-l-orange-400">
-                      <div className="flex items-center justify-between">
-                        <div>
-                          <p className="text-sm font-medium text-gray-800">{pag.mes_referencia || 'Pagamento'}</p>
-                          <p className="text-xs text-gray-400">Vence {formatDate(pag.vencimento)}</p>
-                        </div>
-                        <div className="text-right">
-                          <p className="text-base font-display font-bold text-vinho">
-                            R$ {pag.valor?.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
-                          </p>
-                          <span className={cn('badge text-xs', {
-                            'bg-orange-100 text-orange-700': pag.status === 'pendente',
-                            'bg-red-100 text-red-700': pag.status === 'atrasado',
-                          })}>
-                            {pag.status === 'atrasado' ? '🔴 Atrasado' : '🟡 Pendente'}
-                          </span>
-                        </div>
-                      </div>
-                    </div>
-                  ))}
+                <div className="space-y-3">
+                  <h3 className="section-title text-sm">Pra pagar</h3>
+                  {pendentes.map(p => <PagamentoCliente key={p.id} pag={p} onMudou={carregar} />)}
                 </div>
               )}
-
               {pagosMes.length > 0 && (
-                <div className="space-y-2">
-                  <h3 className="section-title text-sm">Histórico de pagamentos</h3>
-                  {pagosMes.map(pag => (
-                    <div key={pag.id} className="card flex items-center gap-4">
-                      <div className="w-8 h-8 bg-emerald-100 rounded-xl flex items-center justify-center flex-shrink-0">
-                        <FileCheck size={14} className="text-emerald-600" />
-                      </div>
-                      <div className="flex-1 min-w-0">
-                        <p className="text-sm font-medium text-gray-800">{pag.mes_referencia || 'Pagamento'}</p>
-                        {pag.data_pagamento && <p className="text-xs text-gray-400">Pago em {formatDate(pag.data_pagamento)}</p>}
-                      </div>
-                      <div className="text-right">
-                        <p className="text-sm font-semibold text-emerald-700">
-                          R$ {pag.valor?.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
-                        </p>
-                        <span className="badge bg-emerald-100 text-emerald-700 text-xs">Pago ✓</span>
-                      </div>
-                    </div>
-                  ))}
+                <div className="space-y-3">
+                  <h3 className="section-title text-sm">Já pagos</h3>
+                  {pagosMes.map(p => <PagamentoCliente key={p.id} pag={p} onMudou={carregar} />)}
                 </div>
               )}
 

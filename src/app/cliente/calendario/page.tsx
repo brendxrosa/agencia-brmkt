@@ -1,4 +1,5 @@
 'use client'
+import dynamic from 'next/dynamic'
 import { clienteDoPortal } from '@/lib/portal'
 
 import { useEffect, useState, useCallback } from 'react'
@@ -10,7 +11,7 @@ import { ptBR } from 'date-fns/locale'
 import PostModal from '@/components/PostModal'
 import FeedPreview from '@/components/FeedPreview'
 
-export default function ClienteCalendarioPage() {
+function ClienteCalendarioPage() {
   const supabase = createClient()
   const [posts, setPosts] = useState<any[]>([])
   const [eventos, setEventos] = useState<any[]>([])
@@ -268,3 +269,6 @@ export default function ClienteCalendarioPage() {
     </div>
   )
 }
+
+// Só no navegador: montada no servidor, a página guardava o "hoje" do dia da publicação.
+export default dynamic(() => Promise.resolve(ClienteCalendarioPage), { ssr: false })

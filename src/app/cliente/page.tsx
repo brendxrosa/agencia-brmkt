@@ -6,6 +6,8 @@ import { createClient } from '@/lib/supabase/client'
 import { cn, formatDate, formatCurrency } from '@/lib/utils'
 import { MessageCircle, PauseCircle, XCircle, Check } from 'lucide-react'
 import Link from 'next/link'
+import { situacaoPag } from '@/lib/pagamentos'
+import { situacaoDoc } from '@/lib/docs'
 import { temaDoCliente } from '@/lib/temas'
 import PostModal from '@/components/PostModal'
 import FeedPreview from '@/components/FeedPreview'
@@ -99,11 +101,11 @@ export default function ClienteDashboardPage() {
 
         // Docs aguardando aprovação
         const { data: docs } = await supabase
-          .from('docs').select('id, titulo, tipo')
+          .from('docs').select('*')
           .eq('cliente_id', profile.cliente_id)
           .eq('status_aprovacao', 'aguardando')
           .order('updated_at', { ascending: false })
-        setDocsPendentes(docs || [])
+        setDocsPendentes((docs || []).filter(d => situacaoDoc(d) === 'esperando'))
 
         const { data: pags } = await supabase
           .from('pagamentos').select('*')
@@ -146,7 +148,7 @@ export default function ClienteDashboardPage() {
   const tarefasFeitas = tarefas.filter(t => t.status === 'concluida')
   const emAberto = pagamentos.filter(p => ['pendente', 'atrasado'].includes(p.status)).sort((a, b) => String(a.vencimento).localeCompare(String(b.vencimento)))
   const pagos = pagamentos.filter(p => p.status === 'pago')
-  const atrasado = (p: any) => p.status === 'atrasado' || (p.vencimento && p.vencimento < hojeISO)
+  const atrasado = (p: any) => situacaoPag(p, hojeISO) === 'atrasado'
   const nadaPendente = !pendentes.length && !docsPendentes.length && !briefingsPendentes.length && !mensagens.length && !tarefasAbertas.length && !emAberto.some(atrasado)
 
   async function alternarTarefa(t: any) {
@@ -248,9 +250,9 @@ export default function ClienteDashboardPage() {
           <section className="card !p-5 lg:!p-7">
             <h2 className="section-title">O que precisa de você</h2>
             <p className={sub}>Aprovações e pendências. Toque pra resolver.</p>
-            {emAberto.filter(atrasado).map(p => pendencia('pg' + p.id, 'Pagamento em atraso', `${p.mes_referencia || ''} · ${formatCurrency(p.valor)} · venceu ${formatDate(p.vencimento, 'dd/MM')}`, 'Atrasado', '#financeiro', 'bg-[#F8D7D3] text-[#8A1F1F]'))}
+            {emAberto.filter(atrasado).map(p => pendencia('pg' + p.id, 'Pagamento em atraso', `${p.mes_referencia || ''} · ${formatCurrency(p.valor)} · venceu ${formatDate(p.vencimento, 'dd/MM')}. Já pagou? Avisa por aqui`, 'Resolver', '/cliente/docs?aba=financeiro', 'bg-[#F8D7D3] text-[#8A1F1F]'))}
             {pendentes.map(p => pendencia(p.id, p.titulo, (p.status_interno === 'aprovacao_arte' ? 'Aprovar a arte final' : 'Aprovar o texto') + (p.data_publicacao ? (String(p.data_publicacao).slice(0, 10) < hojeISO ? ' · estava previsto pra ' : ' · sai ') + formatDate(String(p.data_publicacao).slice(0, 10), 'dd/MM') : ''), 'Aprovar', () => setPostAberto(p)))}
-            {docsPendentes.map(d => pendencia(d.id, d.titulo, 'Documento pra ler e aprovar', 'Aprovar', '/cliente/aprovacoes?item=' + d.id))}
+            {docsPendentes.map(d => pendencia(d.id, d.titulo, d.pede_assinatura ? 'Contrato pra ler e assinar' : 'Documento pra ler e aprovar', d.pede_assinatura ? 'Assinar' : 'Aprovar', '/cliente/aprovacoes?item=' + d.id))}
             {briefingsPendentes.map(b => pendencia(b.id, b.nome, 'Formulário rápido', 'Responder', '/cliente/briefings', 'bg-creme text-vinho-dark'))}
             {mensagens.length > 0 && pendencia('msg', `${mensagens.length} mensagem(ns) nova(s)`, 'Da equipe BR MKT', 'Ler', '/cliente/mensagens', 'bg-rosa-pale text-vinho')}
             {[...tarefasAbertas, ...(verFeitos ? tarefasFeitas : [])].map(t => {
@@ -316,7 +318,8 @@ export default function ClienteDashboardPage() {
             <p className="text-[13px] text-gray-600">Mensalidade</p>
             <p className="font-display text-3xl text-vinho my-1">{formatCurrency(emAberto[0]?.valor ?? cliente?.valor_mensal ?? 0)}</p>
             {emAberto[0]
-              ? <span className={cn(chip, atrasado(emAberto[0]) ? 'bg-[#F8D7D3] text-[#8A1F1F]' : amarelo)}>{atrasado(emAberto[0]) ? 'venceu' : 'vence'} {formatDate(emAberto[0].vencimento, 'dd/MM')}</span>
+              ? <><span className={cn(chip, atrasado(emAberto[0]) ? 'bg-[#F8D7D3] text-[#8A1F1F]' : amarelo)}>{atrasado(emAberto[0]) ? 'venceu' : 'vence'} {formatDate(emAberto[0].vencimento, 'dd/MM')}</span>
+                <Link href="/cliente/docs?aba=financeiro" className="block mt-2 text-sm text-vinho underline">Boleto e link de pagamento</Link></>
               : cliente?.dia_vencimento && <span className={cn(chip, 'bg-creme text-vinho-dark')}>todo dia {cliente.dia_vencimento}</span>}
           </div>
           <div className="bg-offwhite rounded-2xl p-4">
@@ -327,7 +330,7 @@ export default function ClienteDashboardPage() {
           <div className="bg-offwhite rounded-2xl p-4">
             <p className="text-[13px] text-gray-600">Notas e faturas</p>
             <p className="font-medium my-2">Documentos fiscais</p>
-            <Link href="/cliente/docs" className="text-sm text-vinho underline">Ver documentos</Link>
+            <Link href="/cliente/docs?aba=financeiro" className="text-sm text-vinho underline">Ver documentos</Link>
           </div>
           <div className="bg-offwhite rounded-2xl p-4">
             <p className="text-[13px] text-gray-600">Contrato</p>

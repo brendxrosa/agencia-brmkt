@@ -11,4 +11,5 @@ drop trigger if exists zz_colunas_da_cliente on public.posts;
 drop trigger if exists zz_colunas_da_cliente on public.docs;
 drop trigger if exists zz_colunas_da_cliente on public.tarefas;
 drop trigger if exists zz_colunas_da_cliente on public.mensagens;
+drop trigger if exists zz_colunas_da_cliente on public.pagamentos;
 commit;

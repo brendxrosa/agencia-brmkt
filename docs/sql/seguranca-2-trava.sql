@@ -51,6 +51,8 @@ create policy cliente_marca on public.tarefas for update to authenticated
   using (cliente_id = (select privado.meu_cliente()) and visivel_cliente)
   with check (cliente_id = (select privado.meu_cliente()) and visivel_cliente);
 create policy cliente_ve on public.pagamentos for select to authenticated using (cliente_id = (select privado.meu_cliente()));
+create policy cliente_avisa_que_pagou on public.pagamentos for update to authenticated
+  using (cliente_id = (select privado.meu_cliente())) with check (cliente_id = (select privado.meu_cliente()));
 create policy cliente_ve on public.eventos for select to authenticated
   using (cliente_id = (select privado.meu_cliente()) and visivel_cliente);
 create policy cliente_pede on public.eventos for insert to authenticated
@@ -93,7 +95,9 @@ end $$;
 create or replace trigger zz_colunas_da_cliente before update on public.posts for each row
   execute function privado.so_colunas_da_cliente('status_cliente','status_interno','etiqueta_cliente','data_aprovacao','feedback_cliente');
 create or replace trigger zz_colunas_da_cliente before update on public.docs for each row
-  execute function privado.so_colunas_da_cliente('status_aprovacao','data_aprovacao','updated_at');
+  execute function privado.so_colunas_da_cliente('status_aprovacao','data_aprovacao','updated_at','assinado_cliente_em','assinado_cliente_url');
+create or replace trigger zz_colunas_da_cliente before update on public.pagamentos for each row
+  execute function privado.so_colunas_da_cliente('cliente_informou_em','comprovante_url');
 create or replace trigger zz_colunas_da_cliente before update on public.tarefas for each row
   execute function privado.so_colunas_da_cliente('status');
 create or replace trigger zz_colunas_da_cliente before update on public.mensagens for each row

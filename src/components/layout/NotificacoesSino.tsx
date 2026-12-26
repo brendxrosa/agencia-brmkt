@@ -2,7 +2,9 @@
 
 import { useEffect, useState, useRef } from 'react'
 import { createClient } from '@/lib/supabase/client'
-import { cn } from '@/lib/utils'
+import { cn, formatCurrency, formatDate } from '@/lib/utils'
+import { situacaoDoc } from '@/lib/docs'
+import { situacaoPag } from '@/lib/pagamentos'
 import { Bell, MessageCircle, CheckSquare, DollarSign, Calendar, AlertTriangle, X } from 'lucide-react'
 import { differenceInDays, parseISO } from 'date-fns'
 import Link from 'next/link'
@@ -53,13 +55,15 @@ export default function NotificacoesSino() {
       { data: eventos },
       { data: clientes },
       { data: docs },
+      { data: assinados },
     ] = await Promise.all([
       supabase.from('mensagens').select('*, clientes(nome)').eq('lida', false).neq('autor_role', 'admin').order('created_at', { ascending: false }).limit(5),
       supabase.from('posts').select('*, clientes(nome)').eq('status_interno', 'alteracao').order('created_at', { ascending: false }).limit(5),
-      supabase.from('pagamentos').select('*, clientes(nome)').eq('status', 'atrasado').limit(5),
+      supabase.from('pagamentos').select('*, clientes(nome, status)').neq('status', 'pago').order('vencimento').limit(100),
       supabase.from('eventos').select('*, clientes(nome)').eq('status', 'pendente').limit(5),
       supabase.from('clientes').select('id, nome, data_fim_contrato').eq('status', 'ativo'),
       supabase.from('docs').select('*, clientes(nome)').eq('status_aprovacao', 'reprovado').limit(5),
+      supabase.from('docs').select('*, clientes(nome)').eq('status_aprovacao', 'aguardando'),
     ])
 
     const lista: Notificacao[] = []
@@ -85,7 +89,7 @@ export default function NotificacoesSino() {
       id: `post-ajuste-${p.id}-${p.data_aprovacao}`, tipo: 'aprovacao',
       titulo: 'Cliente pediu ajuste no post',
       descricao: `${p.titulo} — ${p.clientes?.nome}`,
-      href: '/dashboard/kanban', data: p.created_at,
+      href: '/dashboard/kanban?post=' + p.id, data: p.data_aprovacao || p.created_at,
     }))
 
     ;(docs || []).forEach(d => lista.push({
@@ -95,12 +99,27 @@ export default function NotificacoesSino() {
       href: '/dashboard/docs?doc=' + d.id, data: d.updated_at,
     }))
 
-    ;(pagamentos || []).forEach(p => lista.push({
-      id: `pag-${p.id}`, tipo: 'pagamento',
-      titulo: 'Pagamento atrasado',
-      descricao: `${p.clientes?.nome} — R$ ${p.valor?.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`,
-      href: '/dashboard/financeiro', data: p.vencimento,
+    ;(assinados || []).filter(d => situacaoDoc(d) === 'assinar').forEach(d => lista.push({
+      id: `assinou-${d.id}-${d.assinado_cliente_em}`, tipo: 'contrato',
+      titulo: `${d.clientes?.nome} assinou`,
+      descricao: `${d.titulo}: agora falta você assinar`,
+      href: '/dashboard/docs?doc=' + d.id, data: d.assinado_cliente_em,
     }))
+
+    // Passou da data sem ninguém marcar como pago, ou a cliente avisou que pagou
+    ;(pagamentos || []).filter(p => p.clientes?.status === 'ativo').forEach(p => {
+      const s = situacaoPag(p)
+      if (s === 'atrasado') lista.push({
+        id: `pag-${p.id}`, tipo: 'pagamento', titulo: 'Pagamento atrasado',
+        descricao: `${p.clientes?.nome}: ${formatCurrency(p.valor)}, venceu ${formatDate(p.vencimento, 'dd/MM')}`,
+        href: '/dashboard/financeiro', data: p.vencimento,
+      })
+      if (s === 'avisou') lista.push({
+        id: `pagou-${p.id}-${p.cliente_informou_em}`, tipo: 'pagamento', titulo: `${p.clientes?.nome} disse que pagou`,
+        descricao: `${p.mes_referencia}, ${formatCurrency(p.valor)}. Confere e confirma.`,
+        href: '/dashboard/financeiro', data: p.cliente_informou_em,
+      })
+    })
 
     ;(eventos || []).forEach(e => lista.push({
       id: `evento-${e.id}`, tipo: 'evento',
