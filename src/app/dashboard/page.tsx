@@ -203,7 +203,7 @@ export default async function DashboardPage() {
   ].join('\n')
 
   const cap1 = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
-  const dataExtenso = cap1(formatDate(new Date().toISOString(), "EEEE, d 'de' MMMM"))
+  const dataExtenso = cap1(formatDate(hoje, "EEEE, d 'de' MMMM"))
   const faixaSemana = formatDate(hojeD, 'd') + ' a ' + formatDate(addDays(hojeD, 6), "d 'de' MMMM")
 
   return (
